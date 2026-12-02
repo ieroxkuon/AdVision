@@ -121,37 +121,60 @@ flowchart TD
 
 ---
 
-## 5. BÁO CÁO KIỂM TRA CHẤT LƯỢNG MODULE (TECHNICAL AUDIT — LƯU VẾT CHỜ XỬ LÝ)
+## 5. BÁO CÁO KIỂM TRA CHẤT LƯỢNG MODULE CHUYÊN SÂU (STRICT TECHNICAL AUDIT — CHỜ XỬ LÝ)
 
-*(Kết quả rà soát kỹ thuật ngày 02/12/2026 trên toàn bộ mã nguồn `client/js/` và `server/`. Các hạng mục dưới đây **chỉ ghi nhận hiện trạng để lên kế hoạch tối ưu tiếp theo, chưa chỉnh sửa code**.)*
+*(Kết quả rà soát chặt chẽ ngày 02/12/2026 trên toàn bộ mã nguồn `client/js/` và `server/`. Các hạng mục dưới đây **chỉ ghi nhận hiện trạng để lên kế hoạch tối ưu tiếp theo, chưa chỉnh sửa code**.)*
 
-### 🔴 Mức độ Cao (Ảnh hưởng trực tiếp tới Logic & Trải nghiệm)
-1. **`client/js/uiController.js` — Xung đột làm mất chữ in đậm (`**từ khóa**`):**
-   - Hàm `sanitizeStrictRules()` (dòng 570) xóa cặp dấu `**...**` trước khi `streamLines()` gọi `formatInlineMarkdown()`, khiến các từ khóa in đậm trong câu trả lời của AI bị mất định dạng nổi bật.
-2. **`client/js/app.js` — Chế độ So sánh A/B (`handleCompareAB`) chưa gửi nhiều ảnh:**
-   - Hiện tại `handleCompareAB()` gọi `ApiService.chatNextTurn()` chỉ đính kèm `this.state.activeImageData` (1 ảnh cuối cùng), chưa truyền đồng thời danh sách các ảnh trong phiên để VLM đối chiếu song song thực sự.
-3. **`client/js/app.js` — Thông báo vị trí nút API Key bị cũ (dòng 832):**
-   - Khi thiếu API Key, thông báo vẫn nhắc *"bấm vào nút API Key ở góc trên màn hình"*, trong khi nút cài đặt đã được chuyển vào User Popover Menu ở góc dưới sidebar.
-4. **`client/js/apiService.js` — Cache Key chưa phân tách `systemPrompt` & `provider`:**
-   - `generateCacheKey(base64Data, promptText)` (dòng 30) chỉ hash ảnh và câu hỏi người dùng, chưa đưa `systemPrompt` (chứa RAG rules động) hay `provider` (Gemini vs OpenAI) vào khóa băm → có thể trả nhầm Cache HIT cũ khi đổi mô hình hoặc đổi ngữ cảnh RAG.
+### ⛔ Mức độ Nghiêm trọng / Runtime Crash & Mất dữ liệu (Phải sửa ưu tiên số 1)
+1. **`client/js/apiService.js` — Crash Runtime tại `runAblationBenchmark()` (dòng 490):**
+   - Gọi `window.PersonaPrompt.BUILD_CORE_PERSONA()` nhưng `PersonaPrompt` **không có hàm này** → chạy thực nghiệm Ablation trên Console sẽ văng lỗi `TypeError: ... is not a function`.
+2. **`client/js/app.js` + `sidebar.js` — Gọi hàm không tồn tại khiến mất điểm Rubric khi lưu (`app.js` dòng 612):**
+   - `handleRubricScore()` gọi `window.SidebarController.updateSessionData(...)`, nhưng `SidebarController` (`sidebar.js` dòng 672-680) **không export hàm `updateSessionData`** (chỉ có `addSession`). Lỗi bị nuốt bởi `catch (e) {}` nên `scoreData` không được cập nhật vào IndexedDB sau khi chấm điểm.
+3. **`client/js/app.js` — Mất ảnh khi gửi nhiều ảnh & lộ Prompt hệ thống khi khôi phục (`app.js` dòng 890-980):**
+   - Khi gửi 2+ ảnh cùng lúc, vòng `for` gán đè `this.state.activeImageData = currentImg` → kết thúc vòng lặp chỉ giữ lại ảnh cuối cùng, làm mất ảnh đầu khi chat tiếp hoặc so sánh A/B (`handleCompareAB` chỉ gửi `activeImageData`).
+   - `conversationHistory.push({ role: 'user', text: userPromptText })` lưu nguyên cả khối prompt kỹ thuật nội bộ (`[DỮ LIỆU ĐO ĐẠC THỊ GIÁC CỤC BỘ]`, `[CHECKLIST KỸ THUẬT]`) vào lịch sử → khi `restoreSession()` (dòng 1211) render lại, bong bóng chat của người dùng bị hiện toàn bộ prompt hệ thống thay vì tin nhắn gốc.
+4. **`client/js/app.js` — Các luồng nút bấm nhanh không lưu phiên vào IndexedDB:**
+   - `handleFollowUpTopic()`, `handleActionableFix()`, `handleCompareAB()` và `handleOptimizationLoop()` chỉ đẩy vào `this.state.conversationHistory` trong RAM mà **không gọi `SidebarController.addSession()`** như `handleChatSubmit()` → người dùng đã đăng nhập bấm các gợi ý rồi F5 sẽ bị mất các lượt chat đó.
+5. **`client/js/storageService.js` — Transaction bất đồng bộ & Lãng phí Index (`storageService.js` dòng 117, 178-188):**
+   - `getSessions(userId)` gọi `store.getAll()` tải toàn bộ dữ liệu Base64 của **tất cả user** lên RAM rồi mới `.filter()` bằng JS, dù đã tạo sẵn index `userId` (dòng 38).
+   - `cleanupOldSessions()` không `await tx.oncomplete` trước khi `saveSession()` trả về.
 
-### 🟡 Mức độ Trung bình (Chưa chuẩn hóa / Chưa tối ưu kiến trúc)
-5. **`client/js/redesignGenerator.js` — Còn từ khóa cấm & chưa nối vào luồng chính:**
-   - Dòng 34 & 37 vẫn hardcode `"advertising banner"` và `"Schopenhauer color harmony"` (vi phạm quy tắc chống jargon sách vở & từ "banner"). Ngoài ra module chưa được gọi trực tiếp khi xử lý topic `redesign_prompt`.
-6. **`client/js/apiService.js` — Thiếu `timeout` cho `fetch` & thiếu log Cache HIT cho OpenAI:**
-   - Các lệnh `fetch()` gọi Gemini/OpenAI chưa gắn `AbortController` timeout (nếu mạng treo sẽ đợi rất lâu trước khi retry).
-   - Nhánh `callOpenAiVisionApi()` khi Cache HIT chưa ghi `logTelemetry({ status: 'CACHE_HIT' })` đồng bộ như nhánh Gemini.
-7. **`client/js/rulesService.js` — Trùng lặp nguồn dữ liệu (Single Source of Truth):**
-   - Bộ 22 quy chuẩn thiết kế đang tồn tại song song ở cả `data/design_rules.json` và mảng `rules` hardcode trong `rulesService.js`.
-8. **`client/js/imageFeatureExtractor.js` — Độ chính xác ước lượng cục bộ:**
-   - **WCAG 2.1:** Đang đo độ tương phản giữa màu nền chiếm tỷ lệ cao nhất (`top1Rgb`) và màu nhấn (`accentRgb`) toàn ảnh chứ chưa khoanh vùng chính xác cặp màu chữ/nút CTA cụ thể (do chưa có OCR/Bounding Box).
-   - **Mật độ chữ (`estimatedTextPercent`):** Thuật toán Sobel/Edge-density có thể đếm nhầm các chi tiết ảnh sản phẩm nhiều vân/viền (salad, đồ chiên giòn) thành vùng chữ.
-9. **`client/js/storageService.js` — Lưu trữ IndexedDB & Cắt lịch sử:**
-   - Lưu nguyên chuỗi Base64 độ phân giải gốc vào IndexedDB dễ gây nặng bộ nhớ trình duyệt khi lưu đủ 10 phiên.
-   - `saveSession()` cắt giữ 12 lượt cuối (`slice(history.length - 12)`), có thể làm mất ngữ cảnh brief ban đầu ở các cuộc hội thoại dài.
+### 🔒 Mức độ Bảo mật & An toàn DOM (XSS / State Race)
+6. **`client/js/uiController.js` & `client/js/sidebar.js` — Nguy cơ XSS khi render HTML thô:**
+   - `UIController.appendUserMessage()` (`uiController.js` dòng 200) nhúng trực tiếp `text` của người dùng vào `innerHTML` mà không escape HTML (`<`, `>`, `&`).
+   - `streamLines()` (`uiController.js` dòng 410, 431, 452) và `renderSessionList()` (`sidebar.js` dòng 458) nhúng `title` / `sessionTitle` / `img.fileName` trực tiếp vào `innerHTML` không escape dấu ngoặc kép `"`.
+7. **`client/js/sidebar.js` + `uiController.js` — Xung đột Route khi bấm "Cài đặt API Key" (`sidebar.js` dòng 652, `uiController.js` dòng 602):**
+   - `btn-api-key-modal` gắn 2 listener đồng thời: `closeUserPopover()` gọi `AppRouter.navigate('/')` và `UIController` gọi `AppRouter.navigate('/settings/api')`, dễ gây race condition URL tùy thứ tự khởi tạo.
 
-### 🟢 Mức độ Thấp (Dọn dẹp mã nguồn thừa & Đồng bộ Backend)
-10. **`client/js/uiController.js` & `client/js/router.js` — Tham chiếu DOM & Route cũ:**
-    - `UIController.elements` vẫn giữ các ID của modal 22 quy chuẩn (`btnDocsModal`, `docsModal`...) đã ẩn nút khỏi Header; `AppRouter` vẫn khai báo route `/rules` và `/account` nhưng `/account` chưa có giao diện xử lý riêng.
-11. **`server/routes/analyze.js` & `server/gateway.js` — Chưa đồng bộ với tầng Client:**
-    - `analyze.js` đang hardcode `gemini-2.5-flash` ở nhánh chat, chưa có Cache/Retry/Fallback model như `apiService.js`, và `gateway.js` chưa có middleware rate-limiting cho endpoint `/api/*`.
+### 🔴 Mức độ Cao (Logic & Trải nghiệm Chat)
+8. **`client/js/uiController.js` — Xung đột làm mất chữ in đậm & biến đổi sai từ tiếng Việt:**
+   - `sanitizeStrictRules()` (dòng 570) xóa cặp dấu `**...**` trước khi `formatInlineMarkdown()` (dòng 276) chạy → làm mất toàn bộ chữ in đậm `**từ khóa**`.
+   - Dòng 574 `.replace(/\bem\b/gi, 'mình')` thay nhầm các cụm từ hợp lệ như *"trẻ em"* → *"trẻ mình"*, *"anh em"* → *"anh mình"*.
+   - `streamLines()` (dòng 336) dùng `'agent-msg-' + Date.now()`, có thể trùng ID nếu 2 tin nhắn render trong cùng 1ms.
+   - `copyToClipboard()` (dòng 308) khi lỗi fallback chỉ hiện `alert("Đã sao chép: ...")` chứ thực tế chưa copy được.
+9. **`client/js/app.js` — Thông báo vị trí API Key cũ & Thiếu nén ảnh đầu vào:**
+   - Dòng 832 vẫn nhắc *"bấm vào nút API Key ở góc trên màn hình"* (vị trí cũ).
+   - `btnSaveKey` (dòng 174) dùng `alert()` chặn UI và chưa validate định dạng key (`AIza...` / `sk-...`).
+   - `handleIncomingFiles()` (dòng 224-256) không nén/resize ảnh lớn trước khi giữ Base64 → ảnh PNG > 4MB dễ vượt giới hạn payload API/IndexedDB.
+10. **`client/js/apiService.js` — Cache Key & OpenAI Cache chưa chuẩn:**
+    - `generateCacheKey(base64Data, promptText)` (dòng 30) chưa hash kèm `systemPrompt` (chứa RAG rules động) và `provider` (Gemini vs OpenAI) → dễ trả nhầm Cache HIT khi đổi mô hình hoặc đổi ngữ cảnh RAG.
+    - `callOpenAiVisionApi()` (dòng 284, 339) chưa ghi `logTelemetry({ status: 'CACHE_HIT' })` khi trúng cache và chưa có logic đẩy LRU khi vượt `_MAX_CACHE_SIZE`.
+    - Các lệnh `fetch()` chưa có `AbortController` timeout (dễ treo lâu trước khi retry nếu mạng đứt ngầm).
+
+### 🟡 Mức độ Trung bình (Chưa tối ưu Kiến trúc & Thuật toán)
+11. **`client/js/redesignGenerator.js` — Còn từ khóa cấm & chưa nối vào luồng chính:**
+    - Dòng 34 & 37 vẫn hardcode `"advertising banner"` và `"Schopenhauer color harmony"`, và module chưa được gọi trực tiếp trong luồng `redesign_prompt`.
+12. **`client/js/rulesService.js` — Trùng lặp nguồn dữ liệu (Single Source of Truth):**
+    - Bộ 22 quy chuẩn tồn tại song song ở cả `data/design_rules.json` và mảng `rules` hardcode trong `rulesService.js`.
+    - `retrieveRelevantRules()` tách từ đơn giản bằng `split(/\s+/)`, chưa ưu tiên khớp cụm từ ghép tiếng Việt (*"nút bấm"*, *"khoảng trắng"*, *"tương phản"*).
+13. **`client/js/imageFeatureExtractor.js` — Sai số ước lượng cục bộ:**
+    - **WCAG 2.1:** Đang đo tương phản giữa `top1Rgb` và `accentRgb` toàn ảnh chứ chưa khoanh vùng đúng cặp màu chữ/nút CTA thực tế (thiếu OCR/Bounding Box).
+    - **Mật độ chữ (`estimatedTextPercent`):** Bộ đếm biên cạnh Sobel dễ đếm nhầm chi tiết ảnh món ăn nhiều vân (salad, gà rán) thành vùng chữ.
+14. **`client/js/storageService.js` — Cắt lịch sử làm mất Brief ban đầu:**
+    - `saveSession()` cắt giữ 12 lượt cuối (`slice(history.length - 12)`), dễ mất ngữ cảnh ngành hàng/mục tiêu ở các phiên dài.
+
+### 🟢 Mức độ Thấp (Dọn dẹp mã nguồn & Đồng bộ Backend)
+15. **`client/js/uiController.js` & `client/js/router.js` — Tham chiếu DOM & Route cũ:**
+    - `UIController.elements` giữ các ID modal 22 quy chuẩn (`btnDocsModal`, `docsModal`...) đã ẩn nút khỏi Header; `AppRouter` vẫn có route `/rules` và `/account` nhưng `/account` chưa có view riêng.
+16. **`server/routes/analyze.js` & `server/gateway.js` — Chưa đồng bộ với tầng Client:**
+    - `analyze.js` hardcode `gemini-2.5-flash` ở nhánh chat, chưa có Cache/Retry/Fallback model như `apiService.js`; `gateway.js` chưa có middleware rate-limiting cho `/api/*`.

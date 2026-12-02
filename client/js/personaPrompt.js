@@ -127,14 +127,15 @@ ${contextBlock}`.trim();
   },
 
   // 5. SYSTEM PROMPT CHUYÊN SÂU DÀNH CHO THẨM ĐỊNH HÌNH ẢNH (VISION AI & DEEP-DIVE)
-  // Chỉ nạp bộ 16 PDF và 22 quy chuẩn khi thực sự soi ảnh
-  getVisionSystemPrompt(callName = "bạn", industry = "", platform = "", campaignGoal = "") {
+  // Nạp tri thức cốt lõi + Few-shot + Ngữ cảnh RAG động theo ảnh thực tế
+  getVisionSystemPrompt(callName = "bạn", industry = "", platform = "", campaignGoal = "", ragContext = "") {
     const contextLines = [];
     if (callName && callName !== "bạn") contextLines.push(`- Tên người dùng: ${callName}`);
     if (industry) contextLines.push(`- Ngành hàng: ${industry}`);
     if (platform) contextLines.push(`- Nền tảng: ${platform}`);
     if (campaignGoal) contextLines.push(`- Mục tiêu: ${campaignGoal}`);
     const contextBlock = contextLines.length > 0 ? `\nTHÔNG TIN ĐÃ BIẾT:\n${contextLines.join('\n')}\n` : "";
+    const ragBlock = ragContext ? `\n\n${ragContext}` : "";
 
     return `${this.AI_AGENT_PERSONA}
 
@@ -142,7 +143,7 @@ ${this.PDF_KNOWLEDGE_BASE}
 
 ${this.FEW_SHOT_EXEMPLARS}
 
-${this.AI_MANDATORY_RULES.replace(/{callName}/g, callName)}
+${this.AI_MANDATORY_RULES.replace(/{callName}/g, callName)}${ragBlock}
 
 ${contextBlock}`.trim();
   },

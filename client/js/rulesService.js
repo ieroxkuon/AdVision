@@ -270,6 +270,130 @@ const RulesService = {
     return this.rules.find(r => r.rule_id === ruleId);
   },
 
+  // ===========================================================================
+  // PHẦN 4: AGENT PLANNER & DYNAMIC RAG RETRIEVAL (TỰ ĐỘNG ĐIỀU PHỐI TRI THỨC)
+  // ===========================================================================
+
+  /**
+   * Bộ lập kế hoạch (Agent Planner): Phân tích dữ liệu đo đạc cục bộ + ngữ cảnh
+   * để tự động quyết định chiến lược thẩm định & danh sách quy chuẩn cần ưu tiên.
+   */
+  planAnalysis(context = {}) {
+    const { features = null, userQuery = '', platform = '', campaignGoal = '' } = context;
+    const tasks = ['Visual_Telemetry_Extraction'];
+    const priorityCategories = new Set();
+    const queryLower = (userQuery || '').toLowerCase();
+
+    const telemetry = features && features.telemetry ? features.telemetry : null;
+
+    // 1. Dựa vào chỉ số WCAG cục bộ
+    if (telemetry && telemetry.wcag && !telemetry.wcag.passed) {
+      tasks.push('WCAG_Contrast_Repair_Audit');
+      priorityCategories.add('color_contrast');
+      priorityCategories.add('cta_optimization');
+    }
+
+    // 2. Dựa vào mật độ chữ (Meta 20% Text Rule)
+    if (telemetry && telemetry.textDensity && !telemetry.textDensity.passed) {
+      tasks.push('Text_Density_Declutter_Audit');
+      priorityCategories.add('typography');
+      priorityCategories.add('branding');
+    }
+
+    // 3. Dựa vào tỷ lệ khung hình & Kênh phân phối
+    const ratioKey = features ? features.ratioKey : '';
+    const platLower = (platform || '').toLowerCase();
+    if (ratioKey === '9:16' || platLower.includes('tiktok') || platLower.includes('story') || platLower.includes('reels')) {
+      tasks.push('Vertical_SafeZone_9_16_Check');
+      priorityCategories.add('layout_composition');
+    } else if (ratioKey === '1:1' || platLower.includes('feed')) {
+      tasks.push('Feed_3x3_Focal_Check');
+      priorityCategories.add('layout_composition');
+    }
+
+    // 4. Dựa vào mục tiêu chiến dịch
+    if (campaignGoal === 'sales' || queryLower.includes('cta') || queryLower.includes('nút') || queryLower.includes('bấm mua')) {
+      tasks.push('CTA_Conversion_Isolation_Check');
+      priorityCategories.add('cta_optimization');
+    } else if (campaignGoal === 'branding' || queryLower.includes('logo') || queryLower.includes('thương hiệu')) {
+      tasks.push('Brand_Identity_Consistency_Check');
+      priorityCategories.add('branding');
+    }
+
+    // 5. Dựa vào ý định câu hỏi cụ thể của người dùng
+    if (/(màu|tương phản|sáng|tối|chìm|hex)/i.test(queryLower)) priorityCategories.add('color_contrast');
+    if (/(chữ|font|tiêu đề|dòng|typography|đọc)/i.test(queryLower)) priorityCategories.add('typography');
+    if (/(bố cục|lưới|sắp xếp|khoảng thở|rối|chật)/i.test(queryLower)) priorityCategories.add('layout_composition');
+
+    if (priorityCategories.size === 0) {
+      priorityCategories.add('layout_composition');
+      priorityCategories.add('cta_optimization');
+      priorityCategories.add('color_contrast');
+    }
+
+    return {
+      tasks,
+      priorityCategories: Array.from(priorityCategories),
+      wcagAlert: !!(telemetry && telemetry.wcag && !telemetry.wcag.passed),
+      textDensityAlert: !!(telemetry && telemetry.textDensity && !telemetry.textDensity.passed)
+    };
+  },
+
+  /**
+   * Cơ chế RAG (Retrieval-Augmented Generation): Chấm điểm độ liên quan và truy xuất
+   * Top-K quy chuẩn thiết kế phù hợp nhất trong kho 22 quy chuẩn thay vì nhồi nhét toàn bộ.
+   */
+  retrieveRelevantRules(context = {}, topK = 5) {
+    const plan = context.plan || this.planAnalysis(context);
+    const queryLower = (context.userQuery || '').toLowerCase();
+    const keywords = queryLower.split(/\s+/).filter(w => w.length >= 2);
+
+    const scored = this.rules.map(rule => {
+      let score = rule.severity === 'critical' ? 2 : 1;
+
+      // Cộng điểm nếu thuộc nhóm ưu tiên từ Agent Planner
+      if (plan.priorityCategories.includes(rule.category)) {
+        score += 4;
+      }
+
+      // Cộng điểm ngữ nghĩa trực tiếp theo telemetry lỗi vật lý
+      if (plan.wcagAlert && (rule.rule_id.includes('contrast') || rule.rule_id === 'cta_figure_ground_isolation')) {
+        score += 5;
+      }
+      if (plan.textDensityAlert && (rule.rule_id === 'branding_negative_space_breathing_room' || rule.rule_id === 'typo_leading_ratio' || rule.rule_id === 'typo_font_size_contrast_noticeable')) {
+        score += 5;
+      }
+
+      // Khớp từ khóa câu hỏi người dùng (BM25-lite keyword matching)
+      const haystack = `${rule.title} ${rule.description} ${rule.category}`.toLowerCase();
+      for (const kw of keywords) {
+        if (haystack.includes(kw)) score += 1.5;
+      }
+
+      return { rule, score };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, topK).map(item => item.rule);
+  },
+
+  /**
+   * Tạo khối ngữ cảnh RAG gọn nhẹ để nhúng động vào Prompt của VLM.
+   */
+  buildRagContext(context = {}, topK = 4) {
+    const plan = this.planAnalysis(context);
+    const topRules = this.retrieveRelevantRules({ ...context, plan }, topK);
+    const rulesText = topRules
+      .map((r, i) => `${i + 1}. [${r.severity.toUpperCase()}] ${r.title} (Ngưỡng: ${r.threshold}) — ${r.description}`)
+      .join('\n');
+
+    return `[AGENT PLANNER & DYNAMIC RAG RULES]:
+- Tác vụ kích hoạt: ${plan.tasks.join(', ')}
+- Quy chuẩn thiết kế truy xuất riêng cho ảnh/câu hỏi này (Top ${topRules.length}/22):
+${rulesText}
+(Lưu ý: Áp dụng trực tiếp các ngưỡng kỹ thuật trên vào lời khuyên thực chiến trên Canva/Photoshop; không trích dẫn máy móc tên sách hay tên học thuyết.)`;
+  },
+
   // Render HTML danh sách quy tắc cho Modal
   renderToHtml() {
     return this.rules.map((rule, idx) => {

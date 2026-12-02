@@ -35,6 +35,7 @@ function loadClientModules() {
   const baseDir = path.resolve(__dirname, '..');
   const files = [
     'client/js/config.js',
+    'client/js/rulesService.js',
     'client/js/personaPrompt.js',
     'client/js/scoringService.js'
   ];
@@ -132,6 +133,7 @@ function runAllDialogueTests() {
   const env = loadClientModules();
   const PersonaPrompt = env.window.PersonaPrompt;
   const ScoringService = env.window.ScoringService;
+  const RulesService = env.window.RulesService;
 
   console.log(`${C.bold}${C.blue}======================================================${C.reset}`);
   console.log(`${C.bold}${C.blue}  ADVISION AI - BỘ TEST STRESS HỘI THOẠI & EVALUATION  ${C.reset}`);
@@ -368,6 +370,75 @@ Hy vọng bảng điểm này hữu ích cho bạn!
 
     runner.assertEqual(detectedIndustry, "F&B / Ẩm thực", "Chuỗi hội thoại phải chốt được ngành F&B");
     runner.assertEqual(detectedPlatform, "Facebook & Instagram", "Chuỗi hội thoại phải chốt được kênh Facebook");
+  });
+
+  // ---------------------------------------------------------------------------
+  // SUITE 7: AGENT PLANNER & DYNAMIC RAG RETRIEVAL (PHẦN 4)
+  // ---------------------------------------------------------------------------
+  runner.suite("7. Agent Planner & Dynamic RAG Rules Retrieval");
+
+  runner.test("Agent Planner tự kích hoạt WCAG_Contrast_Repair_Audit khi ảnh lỗi tương phản", () => {
+    const plan = RulesService.planAnalysis({
+      features: {
+        ratioKey: "1:1",
+        telemetry: { wcag: { passed: false }, textDensity: { passed: true } }
+      },
+      platform: "Facebook Feed",
+      campaignGoal: "sales"
+    });
+    runner.assert(plan.tasks.includes("WCAG_Contrast_Repair_Audit"), "Thiếu tác vụ kiểm tra WCAG");
+    runner.assert(plan.tasks.includes("CTA_Conversion_Isolation_Check"), "Thiếu tác vụ kiểm tra CTA cho mục tiêu sales");
+    runner.assert(plan.wcagAlert === true, "Phải bật cờ wcagAlert");
+  });
+
+  runner.test("Agent Planner tự kích hoạt Text_Density_Declutter_Audit khi ảnh nhiều chữ (>20%)", () => {
+    const plan = RulesService.planAnalysis({
+      features: {
+        ratioKey: "9:16",
+        telemetry: { wcag: { passed: true }, textDensity: { passed: false, estimatedPercent: 32 } }
+      },
+      platform: "TikTok 9:16"
+    });
+    runner.assert(plan.tasks.includes("Text_Density_Declutter_Audit"), "Thiếu tác vụ xử lý mật độ chữ");
+    runner.assert(plan.tasks.includes("Vertical_SafeZone_9_16_Check"), "Thiếu tác vụ safe-zone 9:16 cho TikTok");
+  });
+
+  runner.test("Dynamic RAG truy xuất ưu tiên quy chuẩn tương phản & CTA khi độ tương phản kém", () => {
+    const topRules = RulesService.retrieveRelevantRules({
+      features: {
+        ratioKey: "1:1",
+        telemetry: { wcag: { passed: false }, textDensity: { passed: true } }
+      },
+      userQuery: "nút CTA bị chìm màu",
+      campaignGoal: "sales"
+    }, 4);
+    runner.assertEqual(topRules.length, 4, "Phải trả về đúng Top-4 quy chuẩn");
+    const ids = topRules.map(r => r.rule_id);
+    runner.assert(
+      ids.includes("cta_figure_ground_isolation") || ids.includes("color_simultaneous_contrast_balance"),
+      "RAG phải truy xuất quy chuẩn tách biệt nút CTA / tương phản"
+    );
+  });
+
+  runner.test("Dynamic RAG truy xuất quy chuẩn chữ & khoảng thở khi người dùng hỏi về font/chữ", () => {
+    const topRules = RulesService.retrieveRelevantRules({
+      features: {
+        ratioKey: "1:1",
+        telemetry: { wcag: { passed: true }, textDensity: { passed: false } }
+      },
+      userQuery: "chữ bị dính dòng đọc khó quá"
+    }, 4);
+    const categories = topRules.map(r => r.category);
+    runner.assert(categories.includes("typography") || categories.includes("branding"), "RAG phải ưu tiên quy chuẩn typography/khoảng thở");
+  });
+
+  runner.test("Vision System Prompt nhúng thành công khối [AGENT PLANNER & DYNAMIC RAG RULES]", () => {
+    const ragCtx = RulesService.buildRagContext({
+      features: { ratioKey: "1:1", telemetry: { wcag: { passed: false }, textDensity: { passed: true } } },
+      campaignGoal: "sales"
+    });
+    const visionPrompt = PersonaPrompt.getVisionSystemPrompt("Tuấn", "F&B", "Facebook", "sales", ragCtx);
+    runner.assert(visionPrompt.includes("[AGENT PLANNER & DYNAMIC RAG RULES]"), "Vision Prompt chưa nhận RAG context");
   });
 
   // In kết quả tổng kết

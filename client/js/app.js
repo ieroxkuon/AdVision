@@ -363,6 +363,22 @@ const AppController = {
     });
   },
 
+  // Helper tổng hợp Vision System Prompt kèm Agent Planner & Dynamic RAG
+  _buildVisionSystemPromptWithRag(callName, features = null, userQuery = '') {
+    let ragContext = '';
+    if (window.RulesService && typeof window.RulesService.buildRagContext === 'function') {
+      ragContext = window.RulesService.buildRagContext({
+        features: features || (this.state.activeImageData ? this.state.activeImageData.features : null),
+        userQuery,
+        platform: this.state.userPlatform,
+        campaignGoal: this.state.campaignGoal
+      });
+    }
+    return PersonaPrompt.getVisionSystemPrompt(
+      callName, this.state.userIndustry, this.state.userPlatform, this.state.campaignGoal, ragContext
+    );
+  },
+
   // Xử lý khi người dùng chọn một topic cụ thể từ quick actions
   async handleFollowUpTopic(topic) {
     if (UIController.isAiTyping) return;
@@ -370,12 +386,10 @@ const AppController = {
     if (!apiKey) return;
 
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
-    // Dùng Vision System Prompt có 16 PDF để soi sâu chi tiết ảnh
-    const systemPrompt = PersonaPrompt.getVisionSystemPrompt(
-      callName, this.state.userIndustry, this.state.userPlatform, this.state.campaignGoal
-    );
     const followUpText = PersonaPrompt.buildFollowUpPrompt(callName, topic);
     if (!followUpText) return;
+    // Dùng Vision System Prompt kèm RAG để soi sâu chi tiết ảnh
+    const systemPrompt = this._buildVisionSystemPromptWithRag(callName, null, followUpText);
 
     // Hiển thị tin nhắn người dùng ngắn gọn
     const topicLabels = {
@@ -711,7 +725,7 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
       apiResponse = await ApiService.chatNextTurn({
         apiKey,
         text: promptText,
-        systemPrompt: PersonaPrompt.getVisionSystemPrompt(callName, this.state.userIndustry, this.state.userPlatform, this.state.campaignGoal),
+        systemPrompt: this._buildVisionSystemPromptWithRag(callName, img.features, "báo cáo thẩm định"),
         conversationHistory: this.state.conversationHistory,
         activeImageData: this.state.activeImageData
       });
@@ -830,9 +844,13 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
       return;
     }
 
-    // Chọn Prompt phân tầng linh hoạt: có ảnh thì dùng Vision Prompt chuyên sâu, chưa có ảnh thì dùng Conversational Prompt tự nhiên
+    // Chọn Prompt phân tầng linh hoạt: có ảnh thì dùng Vision Prompt kèm Agent Planner + RAG, chưa có ảnh thì dùng Conversational Prompt tự nhiên
     const systemPrompt = (sentImages.length > 0 || this.state.activeImageData)
-      ? PersonaPrompt.getVisionSystemPrompt(callName, this.state.userIndustry, this.state.userPlatform, this.state.campaignGoal)
+      ? this._buildVisionSystemPromptWithRag(
+          callName,
+          sentImages.length > 0 ? sentImages[0].features : null,
+          text
+        )
       : PersonaPrompt.getConversationalSystemPrompt(callName, this.state.userIndustry, this.state.userPlatform, this.state.campaignGoal);
 
     // BƯỚC 3: NGƯỜI DÙNG GỬI ẢNH -> THẨM ĐỊNH TỪNG ẢNH MỘT
@@ -869,6 +887,7 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
         const featureSummary = (window.ImageFeatureExtractor && currentImg.features)
           ? window.ImageFeatureExtractor.formatFeatureSummary(currentImg.features)
           : "";
+        const imgSystemPrompt = this._buildVisionSystemPromptWithRag(callName, currentImg.features, text);
 
         const userPromptText = PersonaPrompt.buildVisionUserPrompt(
           callName,
@@ -889,7 +908,7 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
             base64: currentImg.base64,
             mimeType: currentImg.mimeType,
             prompt: userPromptText,
-            systemPrompt
+            systemPrompt: imgSystemPrompt
           });
         } catch (err) {
           console.error("Lỗi Vision API:", err);
@@ -902,7 +921,7 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
             try {
               const retryResp = await ApiService.analyzeImage({
                 apiKey, base64: retryImg.base64, mimeType: retryImg.mimeType,
-                prompt: userPromptText, systemPrompt
+                prompt: userPromptText, systemPrompt: imgSystemPrompt
               });
               UIController.hideTypingIndicator();
               const retryLines = retryResp.split('\n')

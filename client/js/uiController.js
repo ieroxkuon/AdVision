@@ -42,6 +42,24 @@ const UIController = {
   // Trạng thái hiển thị AI đang phản hồi
   isAiTyping: false,
 
+  // Cấu hình tốc độ phản hồi & hiển thị chữ tự nhiên (Adaptive Delay & Streaming Speed)
+  DEFAULT_MIN_THINK_MS: 900,    // Thời gian "suy nghĩ" tối thiểu khi không gọi API hoặc API quá nhanh
+  DEFAULT_WORD_DELAY: 22,       // Tốc độ gõ từng từ (ms/từ) — mượt mà, dễ đọc
+  DEFAULT_LINE_PAUSE_MS: 65,    // Khoảng nghỉ nhẹ giữa các đoạn/dòng
+
+  /**
+   * Độ trễ thích ứng (Adaptive Delay):
+   * - Nếu thời gian xử lý thực tế (elapsedMs) < minDelayMs (vd: không gọi API hoặc Cache HIT):
+   *   chờ nốt phần thời gian bù để tạo nhịp giao tiếp tự nhiên.
+   * - Nếu API trả lời chậm hơn minDelayMs: bỏ qua delay ngay lập tức!
+   */
+  async waitAdaptiveDelay(elapsedMs = 0, minDelayMs = this.DEFAULT_MIN_THINK_MS) {
+    const remaining = minDelayMs - Math.max(0, elapsedMs);
+    if (remaining > 0) {
+      await this.delay(remaining);
+    }
+  },
+
   // HTML avatar dùng chung cho AI agent trong chat
   AI_AVATAR_HTML: `<img src="images/advisor_hoang_an.jpg" alt="Hoàng An" class="w-8 h-8 rounded-full object-cover shrink-0 shadow-md ring-2 ring-violet-200/60 dark:ring-violet-900/60">`,
 
@@ -278,8 +296,8 @@ const UIController = {
       .replace(/`([^`]+?)`/g, '<code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-xs font-mono text-indigo-600 dark:text-indigo-400 border border-slate-200 dark:border-slate-700">$1</code>');
   },
 
-  // Tiện ích hiển thị chữ từng từ mượt mà (tốc độ cao, không giật lag)
-  async streamTextToElement(targetEl, text, wordDelay = 8) {
+  // Tiện ích hiển thị chữ từng từ mượt mà (tốc độ tự nhiên, dễ theo dõi)
+  async streamTextToElement(targetEl, text, wordDelay = this.DEFAULT_WORD_DELAY) {
     const tokens = text.split(/(\s+)/);
     for (const token of tokens) {
       targetEl.textContent += token;
@@ -290,6 +308,7 @@ const UIController = {
     }
     // Render inline markdown khi đã stream xong toàn bộ từ của dòng
     targetEl.innerHTML = this.formatInlineMarkdown(text);
+    await this.delay(this.DEFAULT_LINE_PAUSE_MS);
   },
 
   // Tiện ích sao chép văn bản vào Clipboard mượt mà
@@ -413,7 +432,7 @@ const UIController = {
           `;
           container.appendChild(el);
           const descTarget = el.lastElementChild;
-          await this.streamTextToElement(descTarget, desc, 8);
+          await this.streamTextToElement(descTarget, desc);
           continue;
         }
       }
@@ -434,7 +453,7 @@ const UIController = {
           `;
           container.appendChild(el);
           const descTarget = el.lastElementChild;
-          await this.streamTextToElement(descTarget, desc, 8);
+          await this.streamTextToElement(descTarget, desc);
           continue;
         }
       }
@@ -455,7 +474,7 @@ const UIController = {
           `;
           container.appendChild(el);
           const descTarget = el.lastElementChild;
-          await this.streamTextToElement(descTarget, desc, 8);
+          await this.streamTextToElement(descTarget, desc);
           continue;
         }
       }
@@ -466,7 +485,7 @@ const UIController = {
         el.innerHTML = `<span class="mt-0.5 w-5 h-5 rounded-full bg-violet-100 dark:bg-violet-900 text-violet-600 dark:text-violet-300 flex items-center justify-center text-[10px] shrink-0 font-bold"><i class="fa-solid fa-comments"></i></span><div></div>`;
         container.appendChild(el);
         const textTarget = el.lastElementChild;
-        await this.streamTextToElement(textTarget, line, 8);
+        await this.streamTextToElement(textTarget, line);
         continue;
       }
 
@@ -494,7 +513,7 @@ const UIController = {
       if (type === 'section-title') {
         el.className += ' font-semibold text-slate-900 dark:text-white text-[15px] pt-1.5';
         container.appendChild(el);
-        await this.streamTextToElement(el, line.replace(/^-\s+/, ''), 8);
+        await this.streamTextToElement(el, line.replace(/^-\s+/, ''));
         continue;
       }
 
@@ -504,7 +523,7 @@ const UIController = {
         el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2 shrink-0"></span><span class="flex-1"></span>`;
         container.appendChild(el);
         const target = el.lastElementChild;
-        await this.streamTextToElement(target, line, 8);
+        await this.streamTextToElement(target, line);
         continue;
       }
 
@@ -514,14 +533,14 @@ const UIController = {
         el.innerHTML = `<span class="text-indigo-500 font-bold shrink-0 mt-0.5">•</span><span class="flex-1"></span>`;
         container.appendChild(el);
         const target = el.lastElementChild;
-        await this.streamTextToElement(target, line.replace(/^-\s+/, ''), 8);
+        await this.streamTextToElement(target, line.replace(/^-\s+/, ''));
         continue;
       }
 
-      // 11. Đoạn văn bản thông thường (Stream từng từ chuẩn tốc độ ChatGPT)
+      // 12. Đoạn văn bản thông thường (Stream từng từ mượt mà)
       el.className += ' font-normal text-slate-800 dark:text-slate-200 leading-relaxed text-[15px]';
       container.appendChild(el);
-      await this.streamTextToElement(el, line, 8);
+      await this.streamTextToElement(el, line);
     }
 
     if (actionButtons && actionButtons.length > 0) {

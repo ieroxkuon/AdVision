@@ -121,17 +121,29 @@ const AppController = {
     );
   },
 
-  // Lời chào mở đầu
+  // Lời chào mở đầu (không gọi API → dùng Adaptive Delay để tạo nhịp tự nhiên)
   async playInitialGreeting() {
     UIController.elements.chatContainer.innerHTML = '';
     UIController.showTypingIndicator();
-    await UIController.delay(500);
+    await UIController.waitAdaptiveDelay(0, 800);
     UIController.hideTypingIndicator();
     await UIController.streamLines([
       "Chào bạn, mình là Nguyễn Hoàng An - Cố vấn Thẩm định Thị giác Quảng cáo.",
       "Bạn đang chuẩn bị triển khai chiến dịch cho sản phẩm hoặc ngành hàng nào vậy?",
       "Bạn có thể nhắn tin trao đổi hoặc bấm vào biểu tượng kẹp giấy 📎 ở dưới để gửi ảnh cho mình xem ngay nhé!"
     ]);
+  },
+
+  /**
+   * Wrapper đo thời gian gọi API và áp dụng Adaptive Delay:
+   * - Nếu API trả lời nhanh (hoặc Cache HIT 0ms) < minDelayMs -> chờ nốt phần bù.
+   * - Nếu API trả lời chậm hơn minDelayMs -> bỏ qua delay, hiển thị ngay lập tức!
+   */
+  async _callWithAdaptiveDelay(asyncFn, minDelayMs = UIController.DEFAULT_MIN_THINK_MS) {
+    const start = performance.now();
+    const result = await asyncFn();
+    await UIController.waitAdaptiveDelay(performance.now() - start, minDelayMs);
+    return result;
   },
 
   // Đăng ký các sự kiện tương tác
@@ -407,11 +419,11 @@ const AppController = {
 
     let apiResponse = '';
     try {
-      apiResponse = await ApiService.chatNextTurn({
+      apiResponse = await this._callWithAdaptiveDelay(() => ApiService.chatNextTurn({
         apiKey, text: followUpText, systemPrompt,
         conversationHistory: this.state.conversationHistory,
         activeImageData: this.state.activeImageData
-      });
+      }));
     } catch (err) {
       UIController.hideTypingIndicator();
       this.showApiError(err.message, () => this.handleFollowUpTopic(topic));
@@ -504,11 +516,11 @@ const AppController = {
 
     let apiResponse = '';
     try {
-      apiResponse = await ApiService.chatNextTurn({
+      apiResponse = await this._callWithAdaptiveDelay(() => ApiService.chatNextTurn({
         apiKey, text: fixPrompt, systemPrompt,
         conversationHistory: this.state.conversationHistory,
         activeImageData: this.state.activeImageData
-      });
+      }));
     } catch (err) {
       UIController.hideTypingIndicator();
       this.showApiError(err.message, () => this.handleActionableFix(actionType));
@@ -566,13 +578,13 @@ const AppController = {
 
     let rawResponse = '';
     try {
-      rawResponse = await ApiService.analyzeImage({
+      rawResponse = await this._callWithAdaptiveDelay(() => ApiService.analyzeImage({
         apiKey,
         base64: img.base64,
         mimeType: img.mimeType,
         prompt: scoringPrompt,
         systemPrompt: "Bạn là hệ thống chấm điểm định lượng hình ảnh quảng cáo chuyên nghiệp. Chỉ xuất định dạng JSON thuần theo schema được yêu cầu."
-      });
+      }));
     } catch (err) {
       UIController.hideTypingIndicator();
       this.showApiError(err.message, () => this.handleRubricScore());
@@ -657,13 +669,13 @@ KẾT LUẬN:
 
     let apiResponse = '';
     try {
-      apiResponse = await ApiService.chatNextTurn({
+      apiResponse = await this._callWithAdaptiveDelay(() => ApiService.chatNextTurn({
         apiKey,
         text: promptText,
         systemPrompt: PersonaPrompt.getSystemPrompt(callName, this.state.userIndustry, this.state.userPlatform),
         conversationHistory: this.state.conversationHistory,
         activeImageData: this.state.activeImageData
-      });
+      }));
     } catch (err) {
       UIController.hideTypingIndicator();
       this.showApiError(err.message, () => this.handleCompareAB());
@@ -722,13 +734,13 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
 
     let apiResponse = '';
     try {
-      apiResponse = await ApiService.chatNextTurn({
+      apiResponse = await this._callWithAdaptiveDelay(() => ApiService.chatNextTurn({
         apiKey,
         text: promptText,
         systemPrompt: this._buildVisionSystemPromptWithRag(callName, img.features, "báo cáo thẩm định"),
         conversationHistory: this.state.conversationHistory,
         activeImageData: this.state.activeImageData
-      });
+      }));
     } catch (err) {
       UIController.hideTypingIndicator();
       this.showApiError(err.message, () => this.handleConversationalReport());
@@ -820,13 +832,13 @@ Số liệu đo đạc Trước -> Sau:
 Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đã cải thiện điểm gì về mặt thị giác và còn cần tinh chỉnh thêm nút CTA hay chữ trên Photoshop/Canva không.`;
 
     try {
-      const apiResponse = await ApiService.analyzeImage({
+      const apiResponse = await this._callWithAdaptiveDelay(() => ApiService.analyzeImage({
         apiKey,
         base64: optResult.optimizedImage.base64,
         mimeType: optResult.optimizedImage.mimeType,
         prompt: reEvalPrompt,
         systemPrompt: this._buildVisionSystemPromptWithRag(callName, optResult.after, userText)
-      });
+      }));
       UIController.hideTypingIndicator();
 
       this.state.conversationHistory.push({ role: 'user', text: userText || 'Chạy vòng lặp tối ưu ảnh' });
@@ -987,13 +999,13 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
         let apiResponse = "";
         try {
-          apiResponse = await ApiService.analyzeImage({
+          apiResponse = await this._callWithAdaptiveDelay(() => ApiService.analyzeImage({
             apiKey,
             base64: currentImg.base64,
             mimeType: currentImg.mimeType,
             prompt: userPromptText,
             systemPrompt: imgSystemPrompt
-          });
+          }));
         } catch (err) {
           console.error("Lỗi Vision API:", err);
           UIController.hideTypingIndicator();
@@ -1090,11 +1102,11 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
       let apiResponse = "";
       try {
-        apiResponse = await ApiService.chatNextTurn({
+        apiResponse = await this._callWithAdaptiveDelay(() => ApiService.chatNextTurn({
           apiKey, text, systemPrompt,
           conversationHistory: this.state.conversationHistory,
           activeImageData: this.state.activeImageData
-        });
+        }));
       } catch (err) {
         console.error("Lỗi Chat API:", err);
         UIController.hideTypingIndicator();

@@ -118,3 +118,40 @@ flowchart TD
 | **Tuần 6** | **Chế độ so sánh A/B & Xuất báo cáo PDF** | Giao diện so sánh 2 ảnh song song, tính năng export PDF báo cáo |
 | **Tuần 7** | **Thực hiện thực nghiệm, Ablation Study & Đo lường** | Bảng số liệu so sánh có tool vs không tool, đo độ ổn định điểm số |
 | **Tuần 8** | **Đồng bộ toàn diện Báo cáo Đồ án tốt nghiệp & Slide** | Cập nhật Chương 2, Chương 3, Chương 4; hoàn thiện slide bảo vệ |
+
+---
+
+## 5. BÁO CÁO KIỂM TRA CHẤT LƯỢNG MODULE (TECHNICAL AUDIT — LƯU VẾT CHỜ XỬ LÝ)
+
+*(Kết quả rà soát kỹ thuật ngày 02/12/2026 trên toàn bộ mã nguồn `client/js/` và `server/`. Các hạng mục dưới đây **chỉ ghi nhận hiện trạng để lên kế hoạch tối ưu tiếp theo, chưa chỉnh sửa code**.)*
+
+### 🔴 Mức độ Cao (Ảnh hưởng trực tiếp tới Logic & Trải nghiệm)
+1. **`client/js/uiController.js` — Xung đột làm mất chữ in đậm (`**từ khóa**`):**
+   - Hàm `sanitizeStrictRules()` (dòng 570) xóa cặp dấu `**...**` trước khi `streamLines()` gọi `formatInlineMarkdown()`, khiến các từ khóa in đậm trong câu trả lời của AI bị mất định dạng nổi bật.
+2. **`client/js/app.js` — Chế độ So sánh A/B (`handleCompareAB`) chưa gửi nhiều ảnh:**
+   - Hiện tại `handleCompareAB()` gọi `ApiService.chatNextTurn()` chỉ đính kèm `this.state.activeImageData` (1 ảnh cuối cùng), chưa truyền đồng thời danh sách các ảnh trong phiên để VLM đối chiếu song song thực sự.
+3. **`client/js/app.js` — Thông báo vị trí nút API Key bị cũ (dòng 832):**
+   - Khi thiếu API Key, thông báo vẫn nhắc *"bấm vào nút API Key ở góc trên màn hình"*, trong khi nút cài đặt đã được chuyển vào User Popover Menu ở góc dưới sidebar.
+4. **`client/js/apiService.js` — Cache Key chưa phân tách `systemPrompt` & `provider`:**
+   - `generateCacheKey(base64Data, promptText)` (dòng 30) chỉ hash ảnh và câu hỏi người dùng, chưa đưa `systemPrompt` (chứa RAG rules động) hay `provider` (Gemini vs OpenAI) vào khóa băm → có thể trả nhầm Cache HIT cũ khi đổi mô hình hoặc đổi ngữ cảnh RAG.
+
+### 🟡 Mức độ Trung bình (Chưa chuẩn hóa / Chưa tối ưu kiến trúc)
+5. **`client/js/redesignGenerator.js` — Còn từ khóa cấm & chưa nối vào luồng chính:**
+   - Dòng 34 & 37 vẫn hardcode `"advertising banner"` và `"Schopenhauer color harmony"` (vi phạm quy tắc chống jargon sách vở & từ "banner"). Ngoài ra module chưa được gọi trực tiếp khi xử lý topic `redesign_prompt`.
+6. **`client/js/apiService.js` — Thiếu `timeout` cho `fetch` & thiếu log Cache HIT cho OpenAI:**
+   - Các lệnh `fetch()` gọi Gemini/OpenAI chưa gắn `AbortController` timeout (nếu mạng treo sẽ đợi rất lâu trước khi retry).
+   - Nhánh `callOpenAiVisionApi()` khi Cache HIT chưa ghi `logTelemetry({ status: 'CACHE_HIT' })` đồng bộ như nhánh Gemini.
+7. **`client/js/rulesService.js` — Trùng lặp nguồn dữ liệu (Single Source of Truth):**
+   - Bộ 22 quy chuẩn thiết kế đang tồn tại song song ở cả `data/design_rules.json` và mảng `rules` hardcode trong `rulesService.js`.
+8. **`client/js/imageFeatureExtractor.js` — Độ chính xác ước lượng cục bộ:**
+   - **WCAG 2.1:** Đang đo độ tương phản giữa màu nền chiếm tỷ lệ cao nhất (`top1Rgb`) và màu nhấn (`accentRgb`) toàn ảnh chứ chưa khoanh vùng chính xác cặp màu chữ/nút CTA cụ thể (do chưa có OCR/Bounding Box).
+   - **Mật độ chữ (`estimatedTextPercent`):** Thuật toán Sobel/Edge-density có thể đếm nhầm các chi tiết ảnh sản phẩm nhiều vân/viền (salad, đồ chiên giòn) thành vùng chữ.
+9. **`client/js/storageService.js` — Lưu trữ IndexedDB & Cắt lịch sử:**
+   - Lưu nguyên chuỗi Base64 độ phân giải gốc vào IndexedDB dễ gây nặng bộ nhớ trình duyệt khi lưu đủ 10 phiên.
+   - `saveSession()` cắt giữ 12 lượt cuối (`slice(history.length - 12)`), có thể làm mất ngữ cảnh brief ban đầu ở các cuộc hội thoại dài.
+
+### 🟢 Mức độ Thấp (Dọn dẹp mã nguồn thừa & Đồng bộ Backend)
+10. **`client/js/uiController.js` & `client/js/router.js` — Tham chiếu DOM & Route cũ:**
+    - `UIController.elements` vẫn giữ các ID của modal 22 quy chuẩn (`btnDocsModal`, `docsModal`...) đã ẩn nút khỏi Header; `AppRouter` vẫn khai báo route `/rules` và `/account` nhưng `/account` chưa có giao diện xử lý riêng.
+11. **`server/routes/analyze.js` & `server/gateway.js` — Chưa đồng bộ với tầng Client:**
+    - `analyze.js` đang hardcode `gemini-2.5-flash` ở nhánh chat, chưa có Cache/Retry/Fallback model như `apiService.js`, và `gateway.js` chưa có middleware rate-limiting cho endpoint `/api/*`.

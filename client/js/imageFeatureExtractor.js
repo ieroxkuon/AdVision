@@ -376,6 +376,147 @@ Hãy sử dụng trực tiếp các số liệu đo đạc khách quan ở trên
       </div>
     </div>
     `.trim();
+  },
+
+  /**
+   * VÒNG LẶP TỐI ƯU HÓA CỤC BỘ (OPTIMIZATION LOOP - PHẦN 4):
+   * Tự động xử lý ảnh bằng HTML5 Canvas (tăng tương phản, nâng sáng/bão hòa hoặc
+   * cắt khung 1:1) rồi đo đạc lại Telemetry để so sánh Trước / Sau tối ưu.
+   */
+  async simulateOptimization(imageObj, options = {}) {
+    if (!imageObj || !imageObj.dataUrl) {
+      throw new Error("Thiếu dữ liệu ảnh đầu vào để tối ưu hóa");
+    }
+
+    const mode = options.mode || "auto";
+    const beforeFeatures = imageObj.features || await this.extractFeatures(imageObj);
+    const t = beforeFeatures.telemetry || {};
+
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = "Anonymous";
+
+      img.onload = async () => {
+        try {
+          const origW = img.naturalWidth || img.width;
+          const origH = img.naturalHeight || img.height;
+
+          // Tự động chọn chiến lược chỉnh sửa dựa trên Telemetry lỗi
+          const needContrast = mode === "contrast" || (mode === "auto" && t.wcag && !t.wcag.passed);
+          const avgBright = t.environment ? parseInt(t.environment.brightness, 10) : 128;
+          const needBrightLift = mode === "brightness" || (mode === "auto" && avgBright < 105);
+          const needCropSquare = mode === "crop_1_1";
+
+          let targetW = origW;
+          let targetH = origH;
+          let sx = 0, sy = 0, sw = origW, sh = origH;
+
+          if (needCropSquare && origW !== origH) {
+            const side = Math.min(origW, origH);
+            sx = Math.floor((origW - side) / 2);
+            sy = Math.floor((origH - side) / 2);
+            sw = side;
+            sh = side;
+            targetW = side;
+            targetH = side;
+          }
+
+          const canvas = document.createElement("canvas");
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext("2d");
+
+          // Áp dụng bộ lọc tối ưu thị giác (Contrast + Brightness + Vibrancy)
+          const contrastVal = needContrast ? 1.24 : 1.12;
+          const brightVal = needBrightLift ? 1.16 : 1.04;
+          const saturateVal = 1.10;
+          ctx.filter = `contrast(${contrastVal}) brightness(${brightVal}) saturate(${saturateVal})`;
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+
+          const optimizedDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+          const optimizedBase64 = optimizedDataUrl.split(",")[1] || "";
+
+          const optimizedObj = {
+            fileName: `optimized_${imageObj.fileName || "ad.jpg"}`,
+            mimeType: "image/jpeg",
+            dataUrl: optimizedDataUrl,
+            base64: optimizedBase64,
+            size: Math.round((optimizedBase64.length * 3) / 4)
+          };
+
+          const afterFeatures = await this.extractFeatures(optimizedObj);
+          optimizedObj.features = afterFeatures;
+
+          const beforeWcag = parseFloat(beforeFeatures.telemetry?.wcag?.contrastRatio) || 1;
+          const afterWcag = parseFloat(afterFeatures.telemetry?.wcag?.contrastRatio) || 1;
+
+          resolve({
+            before: beforeFeatures,
+            after: afterFeatures,
+            optimizedImage: optimizedObj,
+            appliedActions: [
+              needContrast ? `Tăng tương phản (+${Math.round((contrastVal - 1) * 100)}%) để tách chủ thể/CTA` : `Tinh chỉnh độ sắc nét (+12% contrast)`,
+              needBrightLift ? `Nâng độ sáng (+${Math.round((brightVal - 1) * 100)}%) cho màn hình di động` : `Cân bằng độ bão hòa màu (+10% saturation)`,
+              needCropSquare ? `Cắt khung chuẩn vuông 1:1 (${targetW}x${targetH}px)` : null
+            ].filter(Boolean),
+            delta: {
+              wcagBefore: beforeWcag,
+              wcagAfter: afterWcag,
+              wcagDiff: Math.round((afterWcag - beforeWcag) * 10) / 10
+            }
+          });
+        } catch (err) {
+          reject(err);
+        }
+      };
+
+      img.onerror = () => reject(new Error("Không thể nạp ảnh vào Canvas để tối ưu"));
+      img.src = imageObj.dataUrl;
+    });
+  },
+
+  /**
+   * Render thẻ so sánh Trước / Sau (Before / After Optimization Card)
+   */
+  renderOptimizationComparison(optResult) {
+    if (!optResult || !optResult.before || !optResult.after) return "";
+    const { before, after, optimizedImage, appliedActions, delta } = optResult;
+    const diffSign = delta.wcagDiff >= 0 ? "+" : "";
+    const diffColor = delta.wcagDiff >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400";
+
+    return `
+    <div class="my-3 p-3.5 rounded-2xl bg-white/80 dark:bg-[#20201D]/80 border border-claudeBorder dark:border-claudeDarkBorder shadow-sm max-w-2xl space-y-3">
+      <div class="flex items-center justify-between border-b border-claudeBorder/60 dark:border-claudeDarkBorder/60 pb-2">
+        <span class="flex items-center gap-2 text-xs font-bold text-claudeText dark:text-claudeDarkText">
+          <i class="fa-solid fa-wand-magic-sparkles text-claudeCoral"></i>
+          Vòng lặp Tối ưu Hóa (Before → After)
+        </span>
+        <span class="text-[11px] font-mono font-semibold ${diffColor}">
+          WCAG: ${delta.wcagBefore.toFixed(1)}:1 → ${delta.wcagAfter.toFixed(1)}:1 (${diffSign}${delta.wcagDiff.toFixed(1)})
+        </span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="space-y-1">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-claudeMuted">Bản gốc (Before)</div>
+          <img src="${before.dataUrl}" alt="Ảnh gốc" class="w-full h-36 object-cover rounded-xl border border-claudeBorder dark:border-claudeDarkBorder" />
+          <div class="text-[10px] text-claudeMuted font-mono">Sáng: ${before.telemetry?.environment?.brightness} | WCAG: ${before.telemetry?.wcag?.contrastRatio}</div>
+        </div>
+        <div class="space-y-1">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Sau tối ưu (After)</div>
+          <img src="${optimizedImage.dataUrl}" alt="Ảnh sau tối ưu" class="w-full h-36 object-cover rounded-xl border-2 border-emerald-500/40" />
+          <div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">Sáng: ${after.telemetry?.environment?.brightness} | WCAG: ${after.telemetry?.wcag?.contrastRatio}</div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-1 text-[11px]">
+        <span class="text-claudeMuted truncate" title="${appliedActions.join(' · ')}">Đã áp dụng: ${appliedActions.join(' · ')}</span>
+        <a href="${optimizedImage.dataUrl}" download="${optimizedImage.fileName}" class="px-3 py-1 rounded-xl bg-claudeCoral hover:bg-claudeCoralHover text-white font-semibold shrink-0 transition-colors">
+          <i class="fa-solid fa-download mr-1"></i>Tải bản tối ưu
+        </a>
+      </div>
+    </div>
+    `.trim();
   }
 };
 

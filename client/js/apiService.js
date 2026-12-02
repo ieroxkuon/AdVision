@@ -212,7 +212,7 @@ const ApiService = {
     contents.push({
       role: 'user',
       parts: [{
-        text: `${newText}\n(Lưu ý: Bạn là Hoàng An, tự xưng là mình, gọi đối phương bằng tên, giữ vững phong cách vui tính, tư duy logic, tuyệt đối không dùng ký tự mũi tên, trích dẫn căn cứ khoa học từ tài liệu thiết kế và chủ động hỏi thông tin khách hàng nếu cần thiết)`
+        text: `${newText}\n(Lưu ý: Bạn là Hoàng An, tự xưng là mình, gọi đối phương là bạn hoặc tên riêng nếu biết, giữ vững phong cách thực chiến sắc sảo, tuyệt đối không dùng ký tự mũi tên, đưa ra giải pháp sửa ngay trên Canva/Photoshop thay vì trích dẫn tên học thuyết sách vở)`
       }]
     });
 

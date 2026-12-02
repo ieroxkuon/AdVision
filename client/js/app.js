@@ -769,6 +769,83 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
   },
 
   // ===========================================================================
+  // VÒNG LẶP TỐI ƯU HÓA ẢNH MÔ PHỎNG & ĐÁNH GIÁ LẠI (OPTIMIZATION LOOP - PHẦN 4)
+  // ===========================================================================
+  async handleOptimizationLoop(userText = '') {
+    if (UIController.isAiTyping) return;
+    const img = this.state.activeImageData;
+    if (!img || !img.dataUrl || !window.ImageFeatureExtractor) {
+      await UIController.streamLines(["Bạn hãy gửi hình ảnh quảng cáo trước để mình chạy vòng lặp tối ưu và đối chứng Trước / Sau nhé!"]);
+      return;
+    }
+
+    const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
+    UIController.showTypingIndicator("Agent đang chạy Vòng lặp Tối ưu (Chỉnh Canvas + Đo lại WCAG)...");
+
+    const lower = (userText || '').toLowerCase();
+    let mode = 'auto';
+    if (lower.includes('1:1') || lower.includes('cắt')) mode = 'crop_1_1';
+    else if (lower.includes('tương phản')) mode = 'contrast';
+    else if (lower.includes('sáng')) mode = 'brightness';
+
+    let optResult = null;
+    try {
+      optResult = await window.ImageFeatureExtractor.simulateOptimization(img, { mode });
+    } catch (err) {
+      UIController.hideTypingIndicator();
+      await UIController.streamLines([`Rất tiếc, chưa thể mô phỏng chỉnh sửa trên ảnh này (${err.message}).`]);
+      return;
+    }
+
+    // Hiển thị thẻ Before / After ngay trong luồng chat
+    const comparisonHtml = window.ImageFeatureExtractor.renderOptimizationComparison(optResult);
+    if (comparisonHtml && UIController.appendRawHtml) {
+      UIController.appendRawHtml(comparisonHtml);
+    }
+
+    const apiKey = AdvConfig.getEffectiveApiKey();
+    if (!apiKey) {
+      UIController.hideTypingIndicator();
+      await UIController.streamLines([
+        `Mình đã tạo xong bản mô phỏng tối ưu cho ${callName} ở phía trên (WCAG đổi từ ${optResult.delta.wcagBefore.toFixed(1)}:1 sang ${optResult.delta.wcagAfter.toFixed(1)}:1).`
+      ]);
+      return;
+    }
+
+    // Gọi VLM đánh giá lại bản sau tối ưu (Vòng 2)
+    const reEvalPrompt = `Đây là hình ảnh SAU KHI chạy Vòng lặp Tối ưu tự động (${optResult.appliedActions.join(', ')}).
+Số liệu đo đạc Trước -> Sau:
+- Độ tương phản WCAG: ${optResult.delta.wcagBefore.toFixed(1)}:1 -> ${optResult.delta.wcagAfter.toFixed(1)}:1
+- Độ sáng trung bình: ${optResult.before.telemetry?.environment?.brightness} -> ${optResult.after.telemetry?.environment?.brightness}
+Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đã cải thiện điểm gì về mặt thị giác và còn cần tinh chỉnh thêm nút CTA hay chữ trên Photoshop/Canva không.`;
+
+    try {
+      const apiResponse = await ApiService.analyzeImage({
+        apiKey,
+        base64: optResult.optimizedImage.base64,
+        mimeType: optResult.optimizedImage.mimeType,
+        prompt: reEvalPrompt,
+        systemPrompt: this._buildVisionSystemPromptWithRag(callName, optResult.after, userText)
+      });
+      UIController.hideTypingIndicator();
+
+      this.state.conversationHistory.push({ role: 'user', text: userText || 'Chạy vòng lặp tối ưu ảnh' });
+      this.state.conversationHistory.push({ role: 'model', text: apiResponse });
+
+      const lines = apiResponse.split('\n').map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
+      await UIController.streamLines(lines, [
+        { text: '🔴 Còn điểm nào cần sửa nữa?', action: 'weaknesses' },
+        { text: '🤖 Tạo Prompt AI vẽ lại ảnh', action: 'redesign_prompt' }
+      ]);
+    } catch (err) {
+      UIController.hideTypingIndicator();
+      await UIController.streamLines([
+        `Mình đã chạy xong bước chỉnh ảnh cục bộ ở trên (WCAG: ${optResult.delta.wcagBefore.toFixed(1)}:1 sang ${optResult.delta.wcagAfter.toFixed(1)}:1). Bạn có thể bấm "Tải bản tối ưu" để lưu về nhé!`
+      ]);
+    }
+  },
+
+  // ===========================================================================
   // XUẤT BÁO CÁO THẨM ĐỊNH (PDF EXPORT TRỰC TIẾP)
   // ===========================================================================
   handleExportPdf() {
@@ -841,6 +918,13 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
     const isReportRequest = /\b(xuất báo cáo|cho mình xin báo cáo|lấy báo cáo|tổng hợp báo cáo|báo cáo thẩm định|tải báo cáo|in báo cáo|file pdf|xuất pdf|báo cáo chi tiết)\b/i.test(text);
     if (isReportRequest && this.state.activeImageData) {
       await this.handleConversationalReport();
+      return;
+    }
+
+    // Kiểm tra ý định chạy Vòng lặp tối ưu hóa ảnh mô phỏng Before/After (Optimization Loop)
+    const isOptimizeRequest = /(?:^|\s)(tối ưu thử|chỉnh thử|mô phỏng chỉnh|vòng lặp tối ưu|xem ảnh sau khi sửa|tăng tương phản thử|cắt vuông 1:1 thử)(?:$|\s|[.,!?])/i.test(text);
+    if (isOptimizeRequest && this.state.activeImageData && sentImages.length === 0) {
+      await this.handleOptimizationLoop(text);
       return;
     }
 

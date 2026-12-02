@@ -87,10 +87,10 @@ flowchart TD
 - [x] **Thẻ đo đạc thị giác thời gian thực (Visual Telemetry Card):** Hiển thị trực quan 3 ô màu Hex, badge WCAG 2.1 và thước đo mật độ chữ ngay trong hộp thoại chat trước khi AI nhận xét.
 - [ ] **OCR Engine cục bộ:** Mở rộng tích hợp thư viện OCR đọc văn bản trực tiếp trong trình duyệt để đếm chính xác số từ tiếng Việt.
 
-### 📌 Phần 4: Kiến trúc Agent điều phối & RAG (Đã hoàn thiện Planner & RAG)
+### 📌 Phần 4: Kiến trúc Agent điều phối & RAG (Đã hoàn thiện toàn diện)
 - [x] **Bộ lập kế hoạch (Agent Planner — `RulesService.planAnalysis`):** Tự động đọc chỉ số đo đạc thị giác (`wcag.passed`, `textDensity.passed`, `ratioKey`) + mục tiêu chiến dịch để tự quyết định danh sách tác vụ cần kiểm tra (`WCAG_Contrast_Repair_Audit`, `Text_Density_Declutter_Audit`, `Vertical_SafeZone_9_16_Check`...).
 - [x] **Cơ chế RAG (Retrieval-Augmented Generation — `RulesService.retrieveRelevantRules`):** Chấm điểm độ liên quan và truy xuất động Top-K quy chuẩn phù hợp nhất trong kho 22 quy chuẩn thiết kế (thay vì nhồi nhét toàn bộ), nhúng vào Vision System Prompt theo ngữ cảnh thực tế của bức ảnh.
-- [ ] **Vòng lặp tối ưu hóa (Optimization Loop):** Đánh giá -> Đề xuất sửa đổi -> Mô phỏng chỉnh sửa (crop/đổi màu) -> Chấm điểm lại vòng 2.
+- [x] **Vòng lặp tối ưu hóa (Optimization Loop — `ImageFeatureExtractor.simulateOptimization` + `AppController.handleOptimizationLoop`):** Tự động xử lý ảnh bằng Canvas cục bộ (tăng tương phản, nâng sáng, cắt vuông 1:1), đo lại chỉ số WCAG/độ sáng Trước → Sau, hiển thị thẻ so sánh kèm link tải và gọi VLM đánh giá lại vòng 2.
 
 ### 📌 Phần 5: Sản phẩm hoàn chỉnh & Công cụ hỗ trợ (Đã tích hợp chuẩn Conversational)
 - [x] **Chế độ so sánh đối đầu A/B (`compare_ab`):** Khi người dùng nạp 2 hoặc nhiều ảnh cùng lúc, AI Agent tự động phân tích đối sánh 4 góc nhìn thị giác, tìm ra mẫu chiến thắng (Winner) và chỉ dẫn tối ưu CTR.

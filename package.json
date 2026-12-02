@@ -7,7 +7,7 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "node tests/dialogue_stress_test.js",
+    "test": "node tests/dialogue_stress_test.js && node tests/system_unit_tests.js",
     "build": "echo \"Static web deployment ready\"",
     "start": "node server/gateway.js"
   },

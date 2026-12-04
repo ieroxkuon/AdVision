@@ -454,6 +454,106 @@ const ApiService = {
     return this.callGeminiVisionApi(apiKey, base64, mimeType, prompt, systemPrompt);
   },
 
+  /**
+   * PHÂN TÍCH ĐA ẢNH ĐỒNG THỜI (MULTI-IMAGE A/B VISION)
+   * Gửi 2+ ảnh cùng lúc vào một lượt gọi Multimodal để VLM đối chiếu trực tiếp.
+   */
+  async analyzeMultipleImages({ apiKey, images = [], prompt, systemPrompt }) {
+    if (!images || images.length === 0) throw new Error("Không có ảnh để đối chiếu");
+    if (images.length === 1) {
+      return this.analyzeImage({
+        apiKey,
+        base64: images[0].base64,
+        mimeType: images[0].mimeType,
+        prompt,
+        systemPrompt
+      });
+    }
+
+    const startTime = performance.now();
+
+    if (apiKey.startsWith('sk-')) {
+      const contentParts = [{ type: 'text', text: prompt }];
+      for (const img of images) {
+        contentParts.push({
+          type: 'image_url',
+          image_url: { url: `data:${img.mimeType || 'image/jpeg'};base64,${img.base64}` }
+        });
+      }
+      return await this.executeWithRetry(async () => {
+        const resp = await this.fetchWithTimeout(AdvConfig.OPENAI_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            model: AdvConfig.OPENAI_MODEL,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: contentParts }
+            ],
+            max_tokens: AdvConfig.OPENAI_MAX_TOKENS
+          })
+        });
+        if (!resp.ok) {
+          const errData = await resp.json().catch(() => ({}));
+          throw new Error(errData.error?.message || `HTTP ${resp.status}`);
+        }
+        const json = await resp.json();
+        const usage = json.usage || {};
+        this.logTelemetry({
+          provider: 'openai-multi-ab',
+          model: AdvConfig.OPENAI_MODEL,
+          latencyMs: Math.round(performance.now() - startTime),
+          status: 'SUCCESS',
+          tokens: { prompt: usage.prompt_tokens || 0, candidates: usage.completion_tokens || 0, total: usage.total_tokens || 0 }
+        });
+        return json.choices?.[0]?.message?.content || "";
+      });
+    }
+
+    // Gemini Multi-Image Multimodal
+    const parts = [{ text: `${systemPrompt}\n\n${prompt}` }];
+    for (const img of images) {
+      parts.push({ inline_data: { mime_type: img.mimeType || 'image/jpeg', data: img.base64 } });
+    }
+    const models = this.getPrioritizedGeminiModels();
+    let lastErr = null;
+    for (const modelName of models) {
+      try {
+        const textResult = await this.executeWithRetry(async () => {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+          const resp = await this.fetchWithTimeout(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ role: 'user', parts }] })
+          });
+          if (!resp.ok) {
+            const errData = await resp.json().catch(() => ({}));
+            throw new Error(errData.error?.message || `HTTP ${resp.status}`);
+          }
+          const json = await resp.json();
+          const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error("Mô hình không trả về nội dung so sánh");
+          const usage = json.usageMetadata || {};
+          this.logTelemetry({
+            provider: 'google-gemini-multi-ab',
+            model: modelName,
+            latencyMs: Math.round(performance.now() - startTime),
+            status: 'SUCCESS',
+            tokens: { prompt: usage.promptTokenCount || 0, candidates: usage.candidatesTokenCount || 0, total: usage.totalTokenCount || 0 }
+          });
+          return text;
+        });
+        if (textResult) {
+          this.activeGeminiModel = modelName;
+          return textResult;
+        }
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error("Không thể so sánh đa ảnh qua Gemini API");
+  },
+
   // ===========================================================================
   // 6. HÀM ĐIỀU PHỐI CHAT TIẾP NỐI
   // ===========================================================================

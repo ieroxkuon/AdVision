@@ -40,7 +40,8 @@ const AppController = {
      * 'done'           → Vòng 6: Đã tạo Prompt AI tái thiết kế
      */
     conversationStage: 'idle',
-    // Lưu mục tiêu chiến dịch đã được briefing (vd: "sales", "branding", "launch")
+    // Gắn toàn bộ danh sách ảnh trong phiên hiện tại (phục vụ so sánh A/B đa ảnh)
+    sessionImages: [],
     campaignGoal: (() => { try { return localStorage.getItem('adv_campaign_goal') || ""; } catch(e) { return ""; } })(),
     currentSessionId: 'sess-' + Date.now(),
     lastFailedRequest: null    // Lưu lại request để retry khi lỗi API
@@ -725,7 +726,22 @@ const AppController = {
     UIController.appendUserMessage("⚖️ So sánh đối đầu A/B giữa các hình ảnh", []);
     UIController.showTypingIndicator("Đang phân tích đối chứng A/B thị giác...");
 
-    const promptText = `Hãy so sánh đối đầu A/B giữa các hình ảnh quảng cáo đã được gửi.
+    const imgs = (this.state.sessionImages && this.state.sessionImages.length > 1)
+      ? this.state.sessionImages
+      : (this.state.activeImageData ? [this.state.activeImageData] : []);
+
+    // Tổng hợp số liệu đo đạc cục bộ cho từng ảnh để VLM đối chiếu khách quan
+    const telemetryBlock = imgs.map((im, idx) => {
+      const f = im.features?.telemetry;
+      if (!f) return `- Ảnh ${idx + 1} (${im.fileName || 'Mẫu'}): Chưa có số liệu đo đạc`;
+      return `- Ảnh ${idx + 1} (${im.fileName || 'Mẫu'}): WCAG ${f.wcag?.contrastRatio}, Chữ ~${f.textDensity?.estimatedPercent}%, Tâm nhìn ${f.saliency?.zoneLabel || 'Trung tâm'}`;
+    }).join('\n');
+
+    const promptText = `Hãy so sánh đối đầu A/B giữa ${imgs.length} hình ảnh quảng cáo được đính kèm theo đúng thứ tự (Ảnh 1, Ảnh 2...).
+
+[SỐ LIỆU ĐO ĐẠC THỊ GIÁC CỤC BỘ]:
+${telemetryBlock}
+
 Đánh giá chi tiết trên 4 tiêu chí cốt lõi:
 1. Sức hút thị giác trong 2 giây đầu (Bức nào giật mắt tốt hơn?)
 2. Độ rõ ràng thông điệp và ưu đãi chính (Bức nào truyền tải nhanh hơn?)
@@ -733,18 +749,27 @@ const AppController = {
 4. Phân cấp chữ và khoảng thở bố cục (Bức nào thoáng mắt và chuyên nghiệp hơn?)
 
 KẾT LUẬN:
-- Chọn rõ ràng 1 bức ảnh chiến thắng (Winner) và giải thích tại sao nó sẽ mang lại tỷ lệ chuyển đổi (CTR / Conversion Rate) cao hơn.
+- Chọn rõ ràng 1 bức ảnh chiến thắng (Winner: Ảnh 1 hay Ảnh 2) và giải thích tại sao nó sẽ mang lại tỷ lệ chuyển đổi (CTR) cao hơn dựa trên cả thị giác lẫn số liệu WCAG/Saliency.
 - Nêu 2 hành động cụ thể để hoàn thiện bức ảnh chiến thắng trước khi bấm chạy chiến dịch.`;
 
     let apiResponse = '';
     try {
-      apiResponse = await this._callWithAdaptiveDelay(() => ApiService.chatNextTurn({
-        apiKey,
-        text: promptText,
-        systemPrompt: PersonaPrompt.getSystemPrompt(callName, this.state.userIndustry, this.state.userPlatform),
-        conversationHistory: this.state.conversationHistory,
-        activeImageData: this.state.activeImageData
-      }));
+      apiResponse = await this._callWithAdaptiveDelay(() => (
+        imgs.length > 1
+          ? ApiService.analyzeMultipleImages({
+              apiKey,
+              images: imgs,
+              prompt: promptText,
+              systemPrompt: this._buildVisionSystemPromptWithRag(callName, imgs[0].features, 'so sánh A/B')
+            })
+          : ApiService.chatNextTurn({
+              apiKey,
+              text: promptText,
+              systemPrompt: PersonaPrompt.getSystemPrompt(callName, this.state.userIndustry, this.state.userPlatform),
+              conversationHistory: this.state.conversationHistory,
+              activeImageData: this.state.activeImageData
+            })
+      ));
     } catch (err) {
       UIController.hideTypingIndicator();
       this.showApiError(err.message, () => this.handleCompareAB());
@@ -1022,6 +1047,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
     // BƯỚC 3: NGƯỜI DÙNG GỬI ẢNH -> THẨM ĐỊNH TỪNG ẢNH MỘT
     if (sentImages.length > 0) {
+      this.state.sessionImages = [...sentImages];
       if (sentImages.length > 1) {
         UIController.showTypingIndicator(`Đang tiếp nhận ${sentImages.length} bức ảnh...`);
         await UIController.delay(600);

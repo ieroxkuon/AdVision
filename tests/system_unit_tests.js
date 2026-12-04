@@ -282,6 +282,42 @@ async function runSystemUnitTests() {
     runner.assert(cmpHtml.includes("2.8:1 → 5.2:1 (+2.4)") && cmpHtml.includes("optimized_ad.jpg"), "Comparison Card thiếu delta");
   });
 
+  await runner.test("_computeSaliencyFromRgba xác định đúng vùng điểm nhấn nổi bật ở góc trên-trái (1/3)", () => {
+    const size = 60;
+    const rgba = new Uint8ClampedArray(size * size * 4);
+    // Nền xám trung tính (120,120,120)
+    for (let i = 0; i < rgba.length; i += 4) {
+      rgba[i] = 120; rgba[i + 1] = 120; rgba[i + 2] = 120; rgba[i + 3] = 255;
+    }
+    // Đặt khối màu đỏ rực (255, 20, 20) tại vùng 1/3 trên-trái (x: 10..24, y: 10..24)
+    for (let y = 10; y < 25; y++) {
+      for (let x = 10; x < 25; x++) {
+        const idx = (y * size + x) * 4;
+        rgba[idx] = 255; rgba[idx + 1] = 20; rgba[idx + 2] = 20;
+      }
+    }
+    const sal = ImageFeatureExtractor._computeSaliencyFromRgba(rgba, size, 128, 114, 114);
+    runner.assert(sal.focalX < 45 && sal.focalY < 45, `Tâm nhìn phải nằm ở góc trên-trái, thực tế (${sal.focalX}%, ${sal.focalY}%)`);
+    runner.assert(sal.ruleOfThirdsAligned === true, "Điểm nhấn đặt đúng vùng 1/3 phải đạt ruleOfThirdsAligned");
+  });
+
+  await runner.test("ApiService.analyzeMultipleImages gửi đồng thời nhiều ảnh qua Gemini Multimodal", async () => {
+    fetchCalls.length = 0;
+    const res = await ApiService.analyzeMultipleImages({
+      apiKey: "AIzaFakeKey",
+      images: [
+        { base64: "IMG_A_DATA", mimeType: "image/jpeg" },
+        { base64: "IMG_B_DATA", mimeType: "image/png" }
+      ],
+      prompt: "So sánh A/B 2 ảnh",
+      systemPrompt: "Sys"
+    });
+    runner.assertEqual(res, "Mock VLM OK", "Phải trả về kết quả từ Multimodal API");
+    runner.assertEqual(fetchCalls.length, 1, "Phải gửi 2 ảnh trong đúng 1 request duy nhất");
+    const sentBody = JSON.parse(fetchCalls[0].opts.body);
+    runner.assertEqual(sentBody.contents[0].parts.length, 3, "Parts phải gồm 1 text + 2 inline_data ảnh");
+  });
+
   // ---------------------------------------------------------------------------
   // SUITE 3: OPTIMIZATION INTENT GUARDRAILS & SCORING PRECISION
   // ---------------------------------------------------------------------------

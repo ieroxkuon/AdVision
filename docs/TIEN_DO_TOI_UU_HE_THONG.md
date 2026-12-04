@@ -84,7 +84,8 @@ flowchart TD
 - [x] **Trích xuất bảng màu chủ đạo (K-Means Color Quantization 60-30-10):** Thuật toán tự bóc tách mã màu HEX và tỷ lệ % của Màu nền chính (60%), Màu cấu trúc/nhận diện (30%), và Màu điểm nhấn/nút CTA (10%) trực tiếp trên ma trận điểm ảnh canvas.
 - [x] **Công cụ kiểm tra độ tương phản màu chuẩn WCAG 2.1:** Tính độ chói tương đối (Relative Luminance $L = 0.2126R + 0.7152G + 0.0722B$) và tỷ lệ tương phản giữa màu nhấn/chữ với màu nền, xác thực đạt hay không đạt chuẩn WCAG AA ($4.5:1$).
 - [x] **Thuật toán ước tính mật độ diện tích chữ (Edge-density & Sobel Gradient):** Chia lưới khối $10 \times 10$, tính toán tỷ lệ % diện tích chữ/đồ họa tần số cao để đối chiếu với Quy tắc vàng 20% Text của Meta Ads.
-- [x] **Thẻ đo đạc thị giác thời gian thực (Visual Telemetry Card):** Hiển thị trực quan 3 ô màu Hex, badge WCAG 2.1 và thước đo mật độ chữ ngay trong hộp thoại chat trước khi AI nhận xét.
+- [x] **Bản đồ thu hút ánh nhìn cục bộ (Local Saliency Map & Rule-of-Thirds Check — `_computeSaliencyFromRgba`):** Chia lưới $12 \times 12$, tính tổng hợp độ lệch màu nền, độ rực màu (Chroma) và năng lượng biên cạnh để xác định tâm thu hút `(focalX%, focalY%)` trong 2 giây đầu và kiểm tra độ khớp với 4 giao điểm Quy tắc 1/3.
+- [x] **Thẻ đo đạc thị giác thời gian thực (Visual Telemetry Card):** Hiển thị trực quan 3 ô màu Hex, badge WCAG 2.1, thước đo mật độ chữ và vùng Tâm nhìn ngay trong hộp thoại chat trước khi AI nhận xét.
 - [ ] **OCR Engine cục bộ:** Mở rộng tích hợp thư viện OCR đọc văn bản trực tiếp trong trình duyệt để đếm chính xác số từ tiếng Việt.
 
 ### 📌 Phần 4: Kiến trúc Agent điều phối & RAG (Đã hoàn thiện toàn diện)
@@ -93,7 +94,7 @@ flowchart TD
 - [x] **Vòng lặp tối ưu hóa (Optimization Loop — `ImageFeatureExtractor.simulateOptimization` + `AppController.handleOptimizationLoop`):** Tự động xử lý ảnh bằng Canvas cục bộ (tăng tương phản, nâng sáng, cắt vuông 1:1), đo lại chỉ số WCAG/độ sáng Trước → Sau, hiển thị thẻ so sánh kèm link tải và gọi VLM đánh giá lại vòng 2.
 
 ### 📌 Phần 5: Sản phẩm hoàn chỉnh & Công cụ hỗ trợ (Đã tích hợp chuẩn Conversational)
-- [x] **Chế độ so sánh đối đầu A/B (`compare_ab`):** Khi người dùng nạp 2 hoặc nhiều ảnh cùng lúc, AI Agent tự động phân tích đối sánh 4 góc nhìn thị giác, tìm ra mẫu chiến thắng (Winner) và chỉ dẫn tối ưu CTR.
+- [x] **Chế độ so sánh đối đầu A/B đa ảnh thực sự (`compare_ab` + `ApiService.analyzeMultipleImages`):** Khi người dùng nạp 2 hoặc nhiều ảnh cùng lúc, hệ thống gửi đồng thời toàn bộ ảnh kèm số liệu Telemetry cục bộ vào cùng một lượt gọi Multimodal để VLM đối chiếu song song, tìm ra Winner và chỉ dẫn tối ưu CTR.
 - [x] **Xuất báo cáo thẩm định qua hội thoại (Conversational PDF Export):** Người dùng chỉ cần trao đổi tự nhiên ("cho mình xin báo cáo", "xuất file pdf để gửi sếp"), Agent sẽ lập tức tổng hợp một bản Báo cáo Thẩm định Thị giác Chuyên sâu và gửi kèm thẻ in/lưu PDF chuẩn `@media print` ngay trong luồng chat. Không còn nút bấm thừa thãi trên UI.
 
 ### 📌 Phần 6: Khối thực nghiệm và Đánh giá (Evaluation & Ablation Study)

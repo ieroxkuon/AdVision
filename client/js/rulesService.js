@@ -300,6 +300,15 @@ const RulesService = {
       priorityCategories.add('branding');
     }
 
+    // 2B. Dựa vào bản đồ điểm nhìn Saliency & Quy tắc 1/3
+    if (telemetry && telemetry.saliency) {
+      tasks.push('Saliency_Focal_Zone_Check');
+      if (!telemetry.saliency.ruleOfThirdsAligned) {
+        tasks.push('RuleOfThirds_Realignment_Audit');
+        priorityCategories.add('layout_composition');
+      }
+    }
+
     // 3. Dựa vào tỷ lệ khung hình & Kênh phân phối
     const ratioKey = features ? features.ratioKey : '';
     const platLower = (platform || '').toLowerCase();

@@ -56,6 +56,102 @@ const ImageFeatureExtractor = {
   },
 
   /**
+   * Tính toán Saliency Map (Vùng thu hút ánh nhìn 2 giây đầu) & Kiểm tra Quy tắc 1/3
+   * Hoạt động thuần toán học trên mảng pixel RGBA (có thể unit-test trực tiếp).
+   */
+  _computeSaliencyFromRgba(data, size, avgR, avgG, avgB) {
+    const grid = 12;
+    const cellW = Math.max(1, Math.floor(size / grid));
+    const cellScores = [];
+    let totalWeight = 0;
+    let weightedX = 0;
+    let weightedY = 0;
+    let peakScore = -1;
+    let peakX = 50;
+    let peakY = 50;
+
+    for (let gy = 0; gy < grid; gy++) {
+      for (let gx = 0; gx < grid; gx++) {
+        let colorContrastSum = 0;
+        let edgeSum = 0;
+        let satSum = 0;
+        let count = 0;
+
+        const startX = gx * cellW;
+        const startY = gy * cellW;
+        for (let y = startY; y < Math.min(size - 1, startY + cellW); y += 2) {
+          for (let x = startX; x < Math.min(size - 1, startX + cellW); x += 2) {
+            const idx = (y * size + x) * 4;
+            const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+            // 1. Độ lệch màu so với nền trung bình toàn ảnh
+            const dist = Math.abs(r - avgR) + Math.abs(g - avgG) + Math.abs(b - avgB);
+            colorContrastSum += dist;
+
+            // 2. Độ rực màu (Chroma / Saturation)
+            const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
+            satSum += (maxC - minC);
+
+            // 3. Năng lượng biên cạnh cục bộ
+            const idxRight = (y * size + (x + 1)) * 4;
+            const lumA = 0.299 * r + 0.587 * g + 0.114 * b;
+            const lumB = 0.299 * data[idxRight] + 0.587 * data[idxRight + 1] + 0.114 * data[idxRight + 2];
+            edgeSum += Math.abs(lumA - lumB);
+            count++;
+          }
+        }
+
+        const n = Math.max(1, count);
+        const score = (colorContrastSum / n) * 0.45 + (satSum / n) * 0.30 + (edgeSum / n) * 0.25;
+        const cx = ((gx + 0.5) / grid) * 100;
+        const cy = ((gy + 0.5) / grid) * 100;
+
+        cellScores.push({ gx, gy, cx, cy, score });
+        const w = Math.pow(score, 1.5);
+        totalWeight += w;
+        weightedX += cx * w;
+        weightedY += cy * w;
+
+        if (score > peakScore) {
+          peakScore = score;
+          peakX = cx;
+          peakY = cy;
+        }
+      }
+    }
+
+    const focalX = totalWeight > 0 ? Math.round((weightedX / totalWeight) * 0.65 + peakX * 0.35) : 50;
+    const focalY = totalWeight > 0 ? Math.round((weightedY / totalWeight) * 0.65 + peakY * 0.35) : 50;
+
+    // Xác định vùng lưới 3x3
+    const vZone = focalY < 33 ? 'Trên' : (focalY > 67 ? 'Dưới' : 'Giữa');
+    const hZone = focalX < 33 ? 'Trái' : (focalX > 67 ? 'Phải' : 'Trung tâm');
+    const zoneLabel = (vZone === 'Giữa' && hZone === 'Trung tâm') ? 'Trung tâm' : `${vZone}-${hZone}`;
+
+    // Kiểm tra khoảng cách tới 4 điểm giao cắt Quy tắc 1/3 (33.3, 66.7) và điểm trung tâm
+    const nodes = [
+      [33.3, 33.3], [66.7, 33.3], [33.3, 66.7], [66.7, 66.7], [50, 50]
+    ];
+    let minDist = 999;
+    for (const [nx, ny] of nodes) {
+      const d = Math.hypot(focalX - nx, focalY - ny);
+      if (d < minDist) minDist = d;
+    }
+    const ruleOfThirdsAligned = minDist <= 16;
+    const verdict = ruleOfThirdsAligned
+      ? `Tâm thu hút tại (${focalX}%, ${focalY}%) — Vùng ${zoneLabel} (Đạt chuẩn điểm rơi 1/3)`
+      : `Tâm thu hút tại (${focalX}%, ${focalY}%) — Vùng ${zoneLabel} (Hơi lệch rìa, nên kéo vào vùng 1/3)`;
+
+    return {
+      focalX,
+      focalY,
+      zoneLabel,
+      ruleOfThirdsAligned,
+      nearestNodeDist: Math.round(minDist * 10) / 10,
+      verdict
+    };
+  },
+
+  /**
    * Trích xuất toàn diện đặc trưng vật lý và số liệu đo đạc thị giác từ hình ảnh
    * @param {Object} imageObj - Đối tượng ảnh chứa dataUrl, base64, mimeType
    * @returns {Promise<Object>} Bộ chỉ số đo đạc thị giác hoàn chỉnh
@@ -241,6 +337,9 @@ const ImageFeatureExtractor = {
         if (warmthDiff > 18) colorWarmth = "Tông màu ấm (Warm Tone - gợi cảm giác nhiệt huyết, kích thích vị giác)";
         else if (warmthDiff < -18) colorWarmth = "Tông màu lạnh (Cool Tone - gợi sự tin cậy, công nghệ, thanh bình)";
 
+        // 3.5. Saliency Map (Vùng thu hút ánh nhìn & Quy tắc 1/3)
+        const saliency = this._computeSaliencyFromRgba(data, sampleSize, avgR, avgG, avgB);
+
         const features = {
           fileName: imageObj.fileName || "unknown",
           mimeType: imageObj.mimeType || "image/jpeg",
@@ -271,6 +370,7 @@ const ImageFeatureExtractor = {
               verdict: textRuleVerdict,
               passed: textRulePass
             },
+            saliency,
             environment: {
               brightness: `${avgBrightness}/255`,
               warmth: colorWarmth
@@ -309,7 +409,7 @@ const ImageFeatureExtractor = {
   * Tỷ lệ tương phản điểm nhấn so với nền: ${t.wcag.contrastRatio}
   * Đánh giá khả năng đọc (Legibility): ${t.wcag.verdict}
 - Ước lượng mật độ chữ & chi tiết (Meta Ads 20% Rule):
-  * ${t.textDensity.verdict}
+  * ${t.textDensity.verdict}${t.saliency ? `\n- Bản đồ thu hút ánh nhìn (Local Saliency Map):\n  * ${t.saliency.verdict}` : ''}
 - Ánh sáng & Nhiệt độ màu:
   * Độ sáng trung bình: ${t.environment.brightness} | ${t.environment.warmth}
 
@@ -372,7 +472,11 @@ Hãy sử dụng trực tiếp các số liệu đo đạc khách quan ở trên
         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border ${textDensityColorClass} text-[10px] font-medium" title="Mật độ diện tích chữ (chuẩn Meta <20%)">
           <i class="fa-solid fa-font text-[9px]"></i>
           Chữ: <strong>~${t.textDensity.estimatedPercent}%</strong>
-        </span>
+        </span>${t.saliency ? `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border ${t.saliency.ruleOfThirdsAligned ? 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20' : 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20'} text-[10px] font-medium" title="${t.saliency.verdict}">
+          <i class="fa-solid fa-crosshairs text-[9px]"></i>
+          Tâm nhìn: <strong>${t.saliency.zoneLabel}</strong>
+        </span>` : ''}
       </div>
     </div>
     `.trim();

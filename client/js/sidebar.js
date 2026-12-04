@@ -451,11 +451,14 @@ const SidebarController = (() => {
       item.className = 'sidebar-session-item group flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs text-[#1F1E1D] dark:text-[#EDECE8] hover:bg-[#E5E2D9]/60 dark:hover:bg-[#2C2B27]/60 transition-colors cursor-pointer';
       item.dataset.sessionId = session.id;
 
-      const sessionTitle = session.title || 'Phiên thẩm định';
+      const rawTitle = session.title || 'Phiên thẩm định';
+      const safeTitle = (window.UIController && window.UIController.escapeHtml)
+        ? window.UIController.escapeHtml(rawTitle)
+        : rawTitle.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       item.innerHTML = `
         <div class="flex items-center gap-2 min-w-0 flex-1">
           <i class="fa-regular fa-message text-[#DA7756] text-[11px] shrink-0"></i>
-          <span class="truncate font-medium" title="${sessionTitle}">${sessionTitle}</span>
+          <span class="truncate font-medium" title="${safeTitle}">${safeTitle}</span>
         </div>
         <button class="btn-delete-session opacity-0 group-hover:opacity-100 p-1 hover:text-rose-500 text-[#6E6D69] dark:text-[#9A9892] transition-opacity" title="Xóa đoạn chat">
           <i class="fa-regular fa-trash-can text-[10px]"></i>
@@ -575,6 +578,15 @@ const SidebarController = (() => {
     }
   }
 
+  // Cập nhật một phần dữ liệu của phiên đang mở (vd: lưu thêm scoreData)
+  async function updateSessionData(sessionId, patch = {}) {
+    if (!window.StorageService || !_currentUser || !sessionId) return null;
+    const existing = await window.StorageService.getSessionById(sessionId);
+    if (!existing) return null;
+    const merged = { ...existing, ...patch, id: sessionId };
+    return addSession(merged);
+  }
+
   // ---------------------------------------------------------------------------
   // 6. KHỞI TẠO BỘ ĐIỀU KHIỂN
   // ---------------------------------------------------------------------------
@@ -648,8 +660,8 @@ const SidebarController = (() => {
     themeBtns.light?.addEventListener('click', () => applyTheme('light'));
     themeBtns.dark?.addEventListener('click', () => applyTheme('dark'));
 
-    // Sự kiện Cài đặt API Key từ menu người dùng
-    document.getElementById('btn-api-key-modal')?.addEventListener('click', closeUserPopover);
+    // Sự kiện Cài đặt API Key từ menu người dùng (chỉ ẩn popover, không navigate đè route /settings/api)
+    document.getElementById('btn-api-key-modal')?.addEventListener('click', hideUserPopover);
 
     // Sự kiện Đăng nhập Google
     btnGoogleLogin?.addEventListener('click', handleGoogleLogin);
@@ -675,6 +687,7 @@ const SidebarController = (() => {
     openSidebar,
     closeSidebar,
     addSession,
+    updateSessionData,
     completeGoogleSignIn,
     getCurrentUser: () => _currentUser
   };

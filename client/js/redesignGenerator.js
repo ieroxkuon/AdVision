@@ -28,13 +28,13 @@ const RedesignGenerator = {
    */
   generatePrompt({ subject, industry = "commercial product", styleKey = "minimalist", focalRule = "rule of thirds", aspectRatio = "1:1" }) {
     const styleDesc = this.VISUAL_STYLES[styleKey] || this.VISUAL_STYLES.minimalist;
-    const cleanSubject = subject || `premium advertising banner for ${industry}`;
+    const cleanSubject = subject || `premium advertising visual for ${industry}`;
 
     return [
-      `Professional commercial advertising banner for ${cleanSubject}`,
+      `Professional commercial advertising visual for ${cleanSubject}`,
       `composed with strict ${focalRule} visual hierarchy`,
       styleDesc,
-      `Schopenhauer color harmony, balanced contrast for headline and CTA placement`,
+      `balanced color harmony, high contrast for headline and CTA placement`,
       `clean breathing room, ultra-sharp focus, 8k resolution, shot on Hasselblad H6D-100c`,
       aspectRatio === "9:16" ? "--ar 9:16 --v 6.1" : (aspectRatio === "16:9" ? "--ar 16:9 --v 6.1" : "--ar 1:1 --v 6.1")
     ].join(', ');

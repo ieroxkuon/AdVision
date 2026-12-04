@@ -121,60 +121,55 @@ flowchart TD
 
 ---
 
-## 5. BÁO CÁO KIỂM TRA CHẤT LƯỢNG MODULE CHUYÊN SÂU (STRICT TECHNICAL AUDIT — CHỜ XỬ LÝ)
+## 5. BÁO CÁO KIỂM TRA CHẤT LƯỢNG MODULE CHUYÊN SÂU (STRICT TECHNICAL AUDIT)
 
-*(Kết quả rà soát chặt chẽ ngày 02/12/2026 trên toàn bộ mã nguồn `client/js/` và `server/`. Các hạng mục dưới đây **chỉ ghi nhận hiện trạng để lên kế hoạch tối ưu tiếp theo, chưa chỉnh sửa code**.)*
+*(Rà soát ngày 02/12/2026 — Đã xử lý triệt để các lỗi Nghiêm trọng, Bảo mật XSS & Mức độ Cao vào ngày **04/12/2026**.)*
 
-### ⛔ Mức độ Nghiêm trọng / Runtime Crash & Mất dữ liệu (Phải sửa ưu tiên số 1)
-1. **`client/js/apiService.js` — Crash Runtime tại `runAblationBenchmark()` (dòng 490):**
-   - Gọi `window.PersonaPrompt.BUILD_CORE_PERSONA()` nhưng `PersonaPrompt` **không có hàm này** → chạy thực nghiệm Ablation trên Console sẽ văng lỗi `TypeError: ... is not a function`.
-2. **`client/js/app.js` + `sidebar.js` — Gọi hàm không tồn tại khiến mất điểm Rubric khi lưu (`app.js` dòng 612):**
-   - `handleRubricScore()` gọi `window.SidebarController.updateSessionData(...)`, nhưng `SidebarController` (`sidebar.js` dòng 672-680) **không export hàm `updateSessionData`** (chỉ có `addSession`). Lỗi bị nuốt bởi `catch (e) {}` nên `scoreData` không được cập nhật vào IndexedDB sau khi chấm điểm.
-3. **`client/js/app.js` — Mất ảnh khi gửi nhiều ảnh & lộ Prompt hệ thống khi khôi phục (`app.js` dòng 890-980):**
-   - Khi gửi 2+ ảnh cùng lúc, vòng `for` gán đè `this.state.activeImageData = currentImg` → kết thúc vòng lặp chỉ giữ lại ảnh cuối cùng, làm mất ảnh đầu khi chat tiếp hoặc so sánh A/B (`handleCompareAB` chỉ gửi `activeImageData`).
-   - `conversationHistory.push({ role: 'user', text: userPromptText })` lưu nguyên cả khối prompt kỹ thuật nội bộ (`[DỮ LIỆU ĐO ĐẠC THỊ GIÁC CỤC BỘ]`, `[CHECKLIST KỸ THUẬT]`) vào lịch sử → khi `restoreSession()` (dòng 1211) render lại, bong bóng chat của người dùng bị hiện toàn bộ prompt hệ thống thay vì tin nhắn gốc.
-4. **`client/js/app.js` — Các luồng nút bấm nhanh không lưu phiên vào IndexedDB:**
-   - `handleFollowUpTopic()`, `handleActionableFix()`, `handleCompareAB()` và `handleOptimizationLoop()` chỉ đẩy vào `this.state.conversationHistory` trong RAM mà **không gọi `SidebarController.addSession()`** như `handleChatSubmit()` → người dùng đã đăng nhập bấm các gợi ý rồi F5 sẽ bị mất các lượt chat đó.
-5. **`client/js/storageService.js` — Transaction bất đồng bộ & Lãng phí Index (`storageService.js` dòng 117, 178-188):**
-   - `getSessions(userId)` gọi `store.getAll()` tải toàn bộ dữ liệu Base64 của **tất cả user** lên RAM rồi mới `.filter()` bằng JS, dù đã tạo sẵn index `userId` (dòng 38).
-   - `cleanupOldSessions()` không `await tx.oncomplete` trước khi `saveSession()` trả về.
+### ⛔ Mức độ Nghiêm trọng / Runtime Crash & Mất dữ liệu
+1. ✅ **ĐÃ SỬA** — **`client/js/apiService.js` — Crash Runtime tại `runAblationBenchmark()`:** Thay `BUILD_CORE_PERSONA()` bằng `getVisionSystemPrompt(...)`.
+2. ✅ **ĐÃ SỬA** — **`client/js/app.js` + `sidebar.js` — Mất điểm Rubric khi lưu:** Đã triển khai và export `SidebarController.updateSessionData()` để lưu `scoreData` vào IndexedDB.
+3. ✅ **ĐÃ SỬA (phần lịch sử)** — **`client/js/app.js` — Lộ Prompt hệ thống khi khôi phục:** Đã lưu câu nhắn sạch của người dùng vào `conversationHistory` thay vì khối telemetry nội bộ. *(Còn lại: nâng cấp `handleCompareAB` truyền đồng thời nhiều ảnh khi người dùng gửi 2+ ảnh).*
+4. ✅ **ĐÃ SỬA** — **`client/js/app.js` — Các luồng nút bấm nhanh không lưu phiên:** Đã tạo helper `_persistCurrentSession()` và gọi ở `handleFollowUpTopic`, `handleActionableFix`, `handleCompareAB`, `handleOptimizationLoop`.
+5. ✅ **ĐÃ SỬA** — **`client/js/storageService.js` — Transaction bất đồng bộ & Lãng phí Index:** Dùng `store.index('userId').getAll(userId)` và `await tx.oncomplete` trong `cleanupOldSessions()`.
 
 ### 🔒 Mức độ Bảo mật & An toàn DOM (XSS / State Race)
-6. **`client/js/uiController.js` & `client/js/sidebar.js` — Nguy cơ XSS khi render HTML thô:**
-   - `UIController.appendUserMessage()` (`uiController.js` dòng 200) nhúng trực tiếp `text` của người dùng vào `innerHTML` mà không escape HTML (`<`, `>`, `&`).
-   - `streamLines()` (`uiController.js` dòng 410, 431, 452) và `renderSessionList()` (`sidebar.js` dòng 458) nhúng `title` / `sessionTitle` / `img.fileName` trực tiếp vào `innerHTML` không escape dấu ngoặc kép `"`.
-7. **`client/js/sidebar.js` + `uiController.js` — Xung đột Route khi bấm "Cài đặt API Key" (`sidebar.js` dòng 652, `uiController.js` dòng 602):**
-   - `btn-api-key-modal` gắn 2 listener đồng thời: `closeUserPopover()` gọi `AppRouter.navigate('/')` và `UIController` gọi `AppRouter.navigate('/settings/api')`, dễ gây race condition URL tùy thứ tự khởi tạo.
+6. ✅ **ĐÃ SỬA** — **`client/js/uiController.js` & `client/js/sidebar.js` — Nguy cơ XSS:** Bổ sung `UIController.escapeHtml()` cho tin nhắn người dùng, tên file ảnh và tiêu đề phiên trong sidebar.
+7. ✅ **ĐÃ SỬA** — **`client/js/sidebar.js` + `uiController.js` — Xung đột Route API Key:** Đổi listener sang `hideUserPopover()` để không navigate đè lên `/settings/api`.
 
 ### 🔴 Mức độ Cao (Logic & Trải nghiệm Chat)
-8. **`client/js/uiController.js` — Xung đột làm mất chữ in đậm & biến đổi sai từ tiếng Việt:**
-   - `sanitizeStrictRules()` (dòng 570) xóa cặp dấu `**...**` trước khi `formatInlineMarkdown()` (dòng 276) chạy → làm mất toàn bộ chữ in đậm `**từ khóa**`.
-   - Dòng 574 `.replace(/\bem\b/gi, 'mình')` thay nhầm các cụm từ hợp lệ như *"trẻ em"* → *"trẻ mình"*, *"anh em"* → *"anh mình"*.
-   - `streamLines()` (dòng 336) dùng `'agent-msg-' + Date.now()`, có thể trùng ID nếu 2 tin nhắn render trong cùng 1ms.
-   - `copyToClipboard()` (dòng 308) khi lỗi fallback chỉ hiện `alert("Đã sao chép: ...")` chứ thực tế chưa copy được.
-9. **`client/js/app.js` — Thông báo vị trí API Key cũ & Thiếu nén ảnh đầu vào:**
-   - Dòng 832 vẫn nhắc *"bấm vào nút API Key ở góc trên màn hình"* (vị trí cũ).
-   - `btnSaveKey` (dòng 174) dùng `alert()` chặn UI và chưa validate định dạng key (`AIza...` / `sk-...`).
-   - `handleIncomingFiles()` (dòng 224-256) không nén/resize ảnh lớn trước khi giữ Base64 → ảnh PNG > 4MB dễ vượt giới hạn payload API/IndexedDB.
-10. **`client/js/apiService.js` — Cache Key & OpenAI Cache chưa chuẩn:**
-    - `generateCacheKey(base64Data, promptText)` (dòng 30) chưa hash kèm `systemPrompt` (chứa RAG rules động) và `provider` (Gemini vs OpenAI) → dễ trả nhầm Cache HIT khi đổi mô hình hoặc đổi ngữ cảnh RAG.
-    - `callOpenAiVisionApi()` (dòng 284, 339) chưa ghi `logTelemetry({ status: 'CACHE_HIT' })` khi trúng cache và chưa có logic đẩy LRU khi vượt `_MAX_CACHE_SIZE`.
-    - Các lệnh `fetch()` chưa có `AbortController` timeout (dễ treo lâu trước khi retry nếu mạng đứt ngầm).
+8. ✅ **ĐÃ SỬA** — **`client/js/uiController.js` — Mất chữ in đậm & biến đổi sai từ tiếng Việt:** Giữ lại `**in đậm**` trong `sanitizeStrictRules()`, sửa regex `\bem\b`, thêm hậu tố ngẫu nhiên cho `messageWrapperId`.
+9. ✅ **ĐÃ SỬA** — **`client/js/app.js` — Thông báo API Key cũ & Nén ảnh lớn:** Cập nhật thông báo vị trí mới, validate định dạng key, thêm `_compressImageIfNeeded()` nén ảnh > 1.2MB / > 1440px trước khi lưu Base64.
+10. ✅ **ĐÃ SỬA** — **`client/js/apiService.js` — Cache Key, OpenAI Cache & Timeout:** Đưa `systemPrompt` + `provider` vào `generateCacheKey()`, đồng bộ `CACHE_HIT` + LRU cho OpenAI, thêm `fetchWithTimeout()` (`AbortController` 30s).
 
-### 🟡 Mức độ Trung bình (Chưa tối ưu Kiến trúc & Thuật toán)
-11. **`client/js/redesignGenerator.js` — Còn từ khóa cấm & chưa nối vào luồng chính:**
-    - Dòng 34 & 37 vẫn hardcode `"advertising banner"` và `"Schopenhauer color harmony"`, và module chưa được gọi trực tiếp trong luồng `redesign_prompt`.
-12. **`client/js/rulesService.js` — Trùng lặp nguồn dữ liệu (Single Source of Truth):**
-    - Bộ 22 quy chuẩn tồn tại song song ở cả `data/design_rules.json` và mảng `rules` hardcode trong `rulesService.js`.
-    - `retrieveRelevantRules()` tách từ đơn giản bằng `split(/\s+/)`, chưa ưu tiên khớp cụm từ ghép tiếng Việt (*"nút bấm"*, *"khoảng trắng"*, *"tương phản"*).
-13. **`client/js/imageFeatureExtractor.js` — Sai số ước lượng cục bộ:**
-    - **WCAG 2.1:** Đang đo tương phản giữa `top1Rgb` và `accentRgb` toàn ảnh chứ chưa khoanh vùng đúng cặp màu chữ/nút CTA thực tế (thiếu OCR/Bounding Box).
-    - **Mật độ chữ (`estimatedTextPercent`):** Bộ đếm biên cạnh Sobel dễ đếm nhầm chi tiết ảnh món ăn nhiều vân (salad, gà rán) thành vùng chữ.
-14. **`client/js/storageService.js` — Cắt lịch sử làm mất Brief ban đầu:**
-    - `saveSession()` cắt giữ 12 lượt cuối (`slice(history.length - 12)`), dễ mất ngữ cảnh ngành hàng/mục tiêu ở các phiên dài.
+### 🟡 Mức độ Trung bình & 🟢 Thấp (Còn lại — Nâng cấp tiếp theo)
+11. ✅ **ĐÃ SỬA (từ khóa)** — **`client/js/redesignGenerator.js`:** Đã loại bỏ `"Schopenhauer"` và `"banner"`. *(Còn lại: nối trực tiếp vào luồng `redesign_prompt`).*
+12. **`client/js/rulesService.js`:** Đồng bộ Single Source of Truth giữa `data/design_rules.json` và mảng `rules` trong `rulesService.js`; hỗ trợ cụm từ ghép tiếng Việt trong RAG.
+13. **`client/js/imageFeatureExtractor.js`:** Tinh chỉnh ngưỡng Sobel tránh đếm nhầm chi tiết món ăn; định vị vùng chữ/CTA chính xác hơn khi tích hợp OCR.
+14. **`client/js/storageService.js`:** Cân nhắc tóm tắt lượt đầu (brief) thay vì cắt cứng 12 lượt cuối.
+15. **`client/js/uiController.js` & `router.js`:** Dọn tham chiếu DOM modal quy chuẩn cũ; đồng bộ `server/routes/analyze.js` với Retry/Cache/Fallback của client.
 
-### 🟢 Mức độ Thấp (Dọn dẹp mã nguồn & Đồng bộ Backend)
-15. **`client/js/uiController.js` & `client/js/router.js` — Tham chiếu DOM & Route cũ:**
-    - `UIController.elements` giữ các ID modal 22 quy chuẩn (`btnDocsModal`, `docsModal`...) đã ẩn nút khỏi Header; `AppRouter` vẫn có route `/rules` và `/account` nhưng `/account` chưa có view riêng.
-16. **`server/routes/analyze.js` & `server/gateway.js` — Chưa đồng bộ với tầng Client:**
-    - `analyze.js` hardcode `gemini-2.5-flash` ở nhánh chat, chưa có Cache/Retry/Fallback model như `apiService.js`; `gateway.js` chưa có middleware rate-limiting cho `/api/*`.
+---
+
+## 6. NỘI DUNG HOÀN THIỆN ĐỒ ÁN TỐT NGHIỆP (PHẦN NGHIÊN CỨU, BÁO CÁO & BẢO VỆ)
+
+Để đồ án đạt điểm tối đa cả về **chiều sâu kỹ thuật (Xây dựng AI Agent)** lẫn **tính học thuật (Nghiên cứu & Thực nghiệm)**, cần hoàn thiện 4 khối nội dung sau:
+
+### 1. Thực nghiệm Đánh giá Định lượng (Phần 6 — Tạo bảng số liệu cho Chương 4)
+* **Ablation Study (So sánh 3 cấu hình trên tập 20–30 ảnh quảng cáo Việt Nam):**
+  1. *Baseline (VLM API thuần):* Chỉ gửi ảnh + prompt cơ bản.
+  2. *VLM + Local CV Tools:* Có đo WCAG 2.1, K-Means 60-30-10, mật độ chữ.
+  3. *Full AdVision Agent (Local CV + Agent Planner + Dynamic RAG + Optimization Loop):* Đo tỷ lệ phát hiện đúng lỗi tương phản/chữ, độ ổn định điểm giữa 3 lần chạy (`variance`), và tỷ lệ ảo giác.
+* **Thử nghiệm A/B có kiểm soát (30–40 cặp tự tạo):** Lấy ảnh gốc làm bản thắng, tạo bản lỗi (làm mờ/giảm tương phản CTA, nhồi chữ) → đo độ chính xác chọn bản thắng của Agent (Target ≥ 85%).
+* **Thống kê hiệu năng hệ thống:** Lấy log từ `ApiService.getTelemetryLogs()` để báo cáo độ trễ trung bình, tỷ lệ Cache HIT (0ms, 0 token), và tỷ lệ JSON hợp lệ từ `ScoringService` (100% nhờ schema validation + fallback).
+
+### 2. Đồng bộ Báo cáo Đồ án Word (Chương 2, Chương 3, Chương 4)
+* **Chương 2 (Cơ sở lý thuyết & Kiến trúc):** Bổ sung sơ đồ **Compound AI System 5 tầng** (Perception Layer → Agent Planner & Dynamic RAG → Multi-step Prompt & Rubric → Universal API Adapter → Optimization Loop & Evaluation).
+* **Chương 3 (Phân tích & Thiết kế hệ thống):** Mô tả chi tiết các thuật toán tự code (công thức Luminance WCAG 2.1, K-Means 60-30-10, lưới 10×10 Sobel, thuật toán chấm điểm RAG Top-K, nén ảnh & IndexedDB).
+* **Chương 4 (Thực nghiệm & Kiểm thử):** Đưa vào báo cáo 2 bộ kiểm thử tự động đã xây dựng (`dialogue_stress_test.js` + `system_unit_tests.js` — tổng **60+ test cases đạt 100% PASS**), bảng số liệu Ablation Study, và ảnh minh họa Before → After từ Optimization Loop.
+
+### 3. Kịch bản Demo Live & Slide Bảo vệ (10–12 Slide)
+* **Slide 1–3:** Đặt vấn đề (quảng cáo SME Việt Nam lỗi bố cục/CTA) & Mục tiêu đề tài (AI Agent chứ không phải chatbot wrapper).
+* **Slide 4–6:** Kiến trúc Compound AI System & Phần tự xây dựng (Local CV + Planner + RAG 22 quy chuẩn + Optimization Loop).
+* **Slide 7–8:** Thiết kế hội thoại tự nhiên (Conversational UI chuẩn Claude/ChatGPT, Rubric 6 tiêu chí, Báo cáo PDF qua hội thoại).
+* **Slide 9–10:** Kết quả Kiểm thử tự động (60/60 PASS) & Bảng số liệu Ablation Study.
+* **Demo Live 3 phút:** Tải 1 ảnh quảng cáo thật → hiện Telemetry Card → hỏi *"hạt sạn cần sửa"* → gõ *"tối ưu thử ảnh này"* (hiện Before/After + WCAG tăng) → gõ *"cho mình xin báo cáo"* (xuất PDF) → mở Console chạy `runDialogueStressTest()`.

@@ -164,14 +164,22 @@ const AppController = {
       btnClearAllAttachments.addEventListener('click', () => this.clearAllAttachments());
     }
 
-    // Sự kiện lưu API Key cá nhân
+    // Sự kiện lưu API Key cá nhân (Validate định dạng & thông báo toast không chặn UI)
     if (btnSaveKey && inputApiKey) {
       btnSaveKey.addEventListener('click', () => {
         const key = inputApiKey.value.trim();
+        if (key && !key.startsWith('AIza') && !key.startsWith('sk-')) {
+          alert('Mã API Key không đúng định dạng (Gemini thường bắt đầu bằng AIza..., OpenAI bắt đầu bằng sk-...).');
+          return;
+        }
         localStorage.setItem(AdvConfig.STORAGE_KEYS.API_KEY, key);
         if (apiModal) apiModal.classList.add('hidden');
         this.updateSystemStatus();
-        alert('Đã lưu API Key thành công! Hệ thống đã sẵn sàng kết nối AI.');
+        const toast = document.createElement('div');
+        toast.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#181816] text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg z-[9999] border border-[#2C2B27]';
+        toast.textContent = key ? '✅ Đã lưu API Key thành công!' : 'Đã xóa API Key.';
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), 2600);
       });
     }
 
@@ -212,6 +220,43 @@ const AppController = {
     });
   },
 
+  // Nén/resize ảnh lớn (>1.2MB hoặc >1440px) bằng Canvas để tiết kiệm dung lượng IndexedDB & token
+  _compressImageIfNeeded(dataUrl, mimeType, sizeBytes) {
+    return new Promise((resolve) => {
+      if (sizeBytes <= 1.2 * 1024 * 1024) {
+        resolve({ dataUrl, mimeType, base64: dataUrl.split(',')[1], size: sizeBytes });
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1440;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w <= maxDim && h <= maxDim && sizeBytes <= 1.5 * 1024 * 1024) {
+          resolve({ dataUrl, mimeType, base64: dataUrl.split(',')[1], size: sizeBytes });
+          return;
+        }
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        const outUrl = canvas.toDataURL('image/jpeg', 0.88);
+        const outBase64 = outUrl.split(',')[1] || '';
+        resolve({
+          dataUrl: outUrl,
+          mimeType: 'image/jpeg',
+          base64: outBase64,
+          size: Math.round((outBase64.length * 3) / 4)
+        });
+      };
+      img.onerror = () => resolve({ dataUrl, mimeType, base64: dataUrl.split(',')[1], size: sizeBytes });
+      img.src = dataUrl;
+    });
+  },
+
   // Xử lý nạp các file ảnh tải lên
   handleIncomingFiles(files) {
     const validFiles = Array.from(files).filter(f => f.type.startsWith('image/'));
@@ -224,12 +269,13 @@ const AppController = {
     for (const file of validFiles) {
       const reader = new FileReader();
       reader.onload = async (e) => {
+        const compressed = await this._compressImageIfNeeded(e.target.result, file.type, file.size);
         const rawImgObj = {
           fileName: file.name,
-          mimeType: file.type,
-          size: file.size,
-          base64: e.target.result.split(',')[1],
-          dataUrl: e.target.result
+          mimeType: compressed.mimeType,
+          size: compressed.size,
+          base64: compressed.base64,
+          dataUrl: compressed.dataUrl
         };
 
         // Trích xuất đặc trưng vật lý & tỷ lệ khung hình
@@ -375,6 +421,27 @@ const AppController = {
     });
   },
 
+  // Helper đồng bộ lưu phiên hiện tại vào IndexedDB (dùng chung cho mọi luồng chat)
+  _persistCurrentSession(firstUserText = '') {
+    try {
+      if (window.SidebarController) {
+        const smartTitle = this.generateSmartTitle({
+          activeImageData: this.state.activeImageData,
+          conversationHistory: this.state.conversationHistory,
+          firstUserText,
+          userIndustry: this.state.userIndustry
+        });
+        window.SidebarController.addSession({
+          id: this.state.currentSessionId,
+          title: smartTitle,
+          activeImageData: this.state.activeImageData,
+          conversationHistory: this.state.conversationHistory,
+          stage: this.state.conversationStage
+        });
+      }
+    } catch (e) {}
+  },
+
   // Helper tổng hợp Vision System Prompt kèm Agent Planner & Dynamic RAG
   _buildVisionSystemPromptWithRag(callName, features = null, userQuery = '') {
     let ragContext = '';
@@ -438,6 +505,7 @@ const AppController = {
     const lines = apiResponse.split('\n')
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
     await UIController.streamLines(lines, this.getNextActionsForTopic(topic));
+    this._persistCurrentSession(topicLabels[topic] || topic);
   },
 
   // Sinh gợi ý đối thoại tiếp theo tự nhiên (Chuẩn mực Claude.ai/ChatGPT - tối đa 2 gợi ý súc tích)
@@ -543,6 +611,7 @@ const AppController = {
     if (actionType !== 'fix_typography') nextActions.unshift({ text: '✍️ Chỉnh bố cục chữ', action: 'fix_typography' });
 
     await UIController.streamLines(lines, nextActions);
+    this._persistCurrentSession();
   },
 
   // ===========================================================================
@@ -695,6 +764,7 @@ KẾT LUẬN:
     ];
 
     await UIController.streamLines(lines, nextActions);
+    this._persistCurrentSession();
   },
 
   // ===========================================================================
@@ -849,6 +919,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         { text: '🔴 Còn điểm nào cần sửa nữa?', action: 'weaknesses' },
         { text: '🤖 Tạo Prompt AI vẽ lại ảnh', action: 'redesign_prompt' }
       ]);
+      this._persistCurrentSession();
     } catch (err) {
       UIController.hideTypingIndicator();
       await UIController.streamLines([
@@ -918,7 +989,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
       await UIController.delay(700);
       UIController.hideTypingIndicator();
       await UIController.streamLines([
-        "Bạn hãy bấm vào nút **API Key** ở góc trên màn hình để cấu hình kết nối AI trước nhé."
+        "Bạn hãy mở menu tài khoản ở góc dưới thanh bên để cấu hình **API Key** kết nối AI trước nhé."
       ]);
       if (UIController.elements.apiModal) UIController.elements.apiModal.classList.remove('hidden');
       return;
@@ -1038,7 +1109,8 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
         UIController.hideTypingIndicator();
 
-        this.state.conversationHistory.push({ role: 'user', text: userPromptText });
+        const cleanUserTurnText = text || `Đã gửi hình ảnh quảng cáo (${currentImg.fileName || 'ảnh'}) để thẩm định.`;
+        this.state.conversationHistory.push({ role: 'user', text: cleanUserTurnText });
         this.state.conversationHistory.push({ role: 'model', text: apiResponse });
 
         const lines = apiResponse.split('\n')

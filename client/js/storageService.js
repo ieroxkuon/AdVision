@@ -114,7 +114,9 @@ const StorageService = (() => {
       return new Promise((resolve) => {
         const tx = db.transaction(STORE_SESSIONS, 'readonly');
         const store = tx.objectStore(STORE_SESSIONS);
-        const request = store.getAll();
+        const request = (userId && userId !== 'all' && store.indexNames.contains('userId'))
+          ? store.index('userId').getAll(userId)
+          : store.getAll();
 
         request.onsuccess = () => {
           let list = request.result || [];
@@ -181,9 +183,13 @@ const StorageService = (() => {
       if (allSessions.length > MAX_SESSIONS) {
         const toDelete = allSessions.slice(MAX_SESSIONS);
         const db = await getDb();
-        const tx = db.transaction(STORE_SESSIONS, 'readwrite');
-        const store = tx.objectStore(STORE_SESSIONS);
-        toDelete.forEach(s => store.delete(s.id));
+        await new Promise((resolve) => {
+          const tx = db.transaction(STORE_SESSIONS, 'readwrite');
+          const store = tx.objectStore(STORE_SESSIONS);
+          toDelete.forEach(s => store.delete(s.id));
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
       }
     } catch (e) {}
   }

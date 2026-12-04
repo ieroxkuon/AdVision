@@ -114,7 +114,8 @@ function loadSystemSandbox() {
     'client/js/config.js',
     'client/js/apiService.js',
     'client/js/imageFeatureExtractor.js',
-    'client/js/scoringService.js'
+    'client/js/scoringService.js',
+    'client/js/redesignGenerator.js'
   ];
 
   for (const f of files) {
@@ -132,6 +133,7 @@ async function runSystemUnitTests() {
   const ApiService = sandbox.window.ApiService;
   const ImageFeatureExtractor = sandbox.window.ImageFeatureExtractor;
   const ScoringService = sandbox.window.ScoringService;
+  const RedesignGenerator = sandbox.window.RedesignGenerator;
 
   console.log(`${C.bold}${C.blue}======================================================${C.reset}`);
   console.log(`${C.bold}${C.blue}  ADVISION AI - KIỂM THỬ ĐƠN VỊ TẦNG HỆ THỐNG (UNIT)  ${C.reset}`);
@@ -142,14 +144,18 @@ async function runSystemUnitTests() {
   // ---------------------------------------------------------------------------
   runner.suite("1. Universal API Adapter (Cache, LRU, Retry & Telemetry)");
 
-  await runner.test("generateCacheKey tạo mã hash ổn định và phân biệt ảnh/prompt khác nhau", () => {
-    const k1 = ApiService.generateCacheKey("AAAA_BASE64_IMAGE_1", "prompt A");
-    const k2 = ApiService.generateCacheKey("AAAA_BASE64_IMAGE_1", "prompt A");
-    const k3 = ApiService.generateCacheKey("BBBB_BASE64_IMAGE_2", "prompt A");
-    const k4 = ApiService.generateCacheKey("AAAA_BASE64_IMAGE_1", "prompt B");
-    runner.assertEqual(k1, k2, "Cùng ảnh + prompt phải ra cùng hash");
+  await runner.test("generateCacheKey tạo mã hash ổn định và phân biệt ảnh/prompt/systemPrompt/provider", () => {
+    const k1 = ApiService.generateCacheKey("AAAA_BASE64_IMAGE_1", "prompt A", "Sys 1", "gemini");
+    const k2 = ApiService.generateCacheKey("AAAA_BASE64_IMAGE_1", "prompt A", "Sys 1", "gemini");
+    const k3 = ApiService.generateCacheKey("BBBB_BASE64_IMAGE_2", "prompt A", "Sys 1", "gemini");
+    const k4 = ApiService.generateCacheKey("AAAA_BASE64_IMAGE_1", "prompt B", "Sys 1", "gemini");
+    const k5 = ApiService.generateCacheKey("AAAA_BASE64_IMAGE_1", "prompt A", "Sys 2 (RAG)", "gemini");
+    const k6 = ApiService.generateCacheKey("AAAA_BASE64_IMAGE_1", "prompt A", "Sys 1", "openai");
+    runner.assertEqual(k1, k2, "Cùng ảnh + prompt + system + provider phải ra cùng hash");
     runner.assert(k1 !== k3, "Khác ảnh phải ra khác hash");
     runner.assert(k1 !== k4, "Khác prompt phải ra khác hash");
+    runner.assert(k1 !== k5, "Khác systemPrompt (RAG) phải ra khác hash");
+    runner.assert(k1 !== k6, "Khác provider (Gemini/OpenAI) phải ra khác hash");
   });
 
   await runner.test("callGeminiVisionApi gọi mạng lần 1 và CACHE HIT (0 token, 0 fetch) lần 2", async () => {
@@ -298,6 +304,17 @@ async function runSystemUnitTests() {
     const parsed = ScoringService.parseScoreResponse(fallbackText);
     runner.assert(parsed !== null && parsed._fallback === true, "Phải kích hoạt regex fallback");
     runner.assertClose(parsed.total, 7.0, 0.05, "Trung bình của 8 và 6 phải là 7.0");
+  });
+
+  await runner.test("RedesignGenerator tạo Prompt sạch, không chứa từ cấm 'Schopenhauer' hay 'banner'", () => {
+    const prompt = RedesignGenerator.generatePrompt({
+      subject: "cốc trà sữa trân châu",
+      industry: "F&B",
+      aspectRatio: "1:1"
+    });
+    runner.assert(!/Schopenhauer/i.test(prompt), "Không được chứa jargon Schopenhauer");
+    runner.assert(!/\bbanner\b/i.test(prompt), "Không được chứa từ 'banner'");
+    runner.assert(prompt.includes("--ar 1:1"), "Phải có tham số tỷ lệ khung hình");
   });
 
   runner.printSummary(startTime);

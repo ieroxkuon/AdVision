@@ -207,15 +207,27 @@ const UIController = {
     `).join('');
   },
 
+  // Escape HTML an toàn chống XSS khi chèn chuỗi người dùng vào DOM
+  escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  },
+
   // Thêm tin nhắn của người dùng vào hộp thoại (phong cách Claude.ai)
   appendUserMessage(text, images) {
     let imgHtml = '';
     if (images && images.length > 0) {
-      imgHtml = `<div class="flex flex-wrap gap-2 mb-2.5">${images.map(img =>
-        `<img src="${img.dataUrl}" alt="${img.fileName}" class="max-h-48 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder object-cover shadow-sm" title="${img.fileName}">`
-      ).join('')}</div>`;
+      imgHtml = `<div class="flex flex-wrap gap-2 mb-2.5">${images.map(img => {
+        const safeName = this.escapeHtml(img.fileName || 'ảnh_quảng_cáo');
+        return `<img src="${img.dataUrl}" alt="${safeName}" class="max-h-48 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder object-cover shadow-sm" title="${safeName}">`;
+      }).join('')}</div>`;
     }
-    const textHtml = text ? `<p class="leading-relaxed">${text}</p>` : '';
+    const textHtml = text ? `<p class="leading-relaxed whitespace-pre-wrap">${this.escapeHtml(text)}</p>` : '';
 
     const html = `
       <div class="flex gap-3 justify-end items-start group">
@@ -331,7 +343,7 @@ const UIController = {
   // Hiệu ứng hiển thị chữ từng từ mượt mà & định dạng thẻ trực quan
   async streamLines(linesArray, actionButtons = null) {
     this.isAiTyping = true;
-    const messageWrapperId = 'agent-msg-' + Date.now();
+    const messageWrapperId = `agent-msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const html = `
       <div class="flex gap-3.5 items-start">
         <div class="mt-1 shrink-0">${this.AI_AVATAR_HTML}</div>
@@ -577,7 +589,7 @@ const UIController = {
     this.scrollToBottom();
   },
 
-  // Làm sạch văn bản AI trả về theo đúng chuẩn không ký tự markdown thô
+  // Làm sạch văn bản AI trả về (giữ nguyên **in đậm** để formatInlineMarkdown kết xuất đẹp)
   sanitizeStrictRules(str) {
     if (!str) return "";
     return str
@@ -586,11 +598,10 @@ const UIController = {
       .replace(/^-{3,}$/gm, '')
       .replace(/^={3,}$/gm, '')
       .replace(/-{5,}/g, '')
-      .replace(/\*\*([^*]+)\*\*/g, '$1')
       .replace(/banner\b/gi, 'hình ảnh quảng cáo')
       .replace(/banners\b/gi, 'các hình ảnh quảng cáo')
-      .replace(/\bEm chào\b/gi, 'Chào')
-      .replace(/\bem\b/gi, 'mình')
+      .replace(/\bEm chào\b/g, 'Chào')
+      .replace(/(?:^|\s)em(?=\s+(?:thấy|nghĩ|xin|gửi|nhờ|hỏi|cảm ơn))/gi, (m) => m.replace(/em/i, 'mình'))
       .replace(/->|-->|=>|==>|⇒|→|⇄|⇆|⇾|➔|➜|⇢|⇨/g, ' : ')
       .replace(/^>\s*/gm, '')
       .replace(/>/g, '')

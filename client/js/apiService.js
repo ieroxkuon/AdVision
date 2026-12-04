@@ -25,16 +25,52 @@ const ApiService = {
   _MAX_LOGS: 50,
 
   /**
-   * Tạo khóa băm nhanh (Fast Hash) từ nội dung ảnh và prompt
+   * Tạo khóa băm nhanh (Fast Hash) từ nội dung ảnh, prompt người dùng, systemPrompt và provider
    */
-  generateCacheKey(base64Data, promptText) {
-    const raw = `${(base64Data || '').slice(0, 80)}_${(base64Data || '').length}_${promptText || ''}`;
+  generateCacheKey(base64Data, promptText, systemPrompt = '', provider = 'gemini') {
+    const raw = `${provider}_${(base64Data || '').slice(0, 80)}_${(base64Data || '').length}_${promptText || ''}_${(systemPrompt || '').slice(0, 120)}_${(systemPrompt || '').length}`;
     let hash = 0;
     for (let i = 0; i < raw.length; i++) {
       hash = ((hash << 5) - hash) + raw.charCodeAt(i);
       hash |= 0;
     }
     return `adv_cache_${Math.abs(hash)}`;
+  },
+
+  /**
+   * Wrapper fetch có AbortController timeout để tránh treo kết nối vô hạn
+   */
+  async fetchWithTimeout(url, options = {}, timeoutMs = 30000) {
+    if (typeof AbortController === 'undefined') {
+      return fetch(url, options);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        throw new Error(`Hết thời gian chờ kết nối (${Math.round(timeoutMs / 1000)}s)`);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+
+  /**
+   * Lưu kết quả vào LRU Cache và tự động đẩy phần tử cũ nhất khi vượt _MAX_CACHE_SIZE
+   */
+  _setCache(cacheKey, value) {
+    if (!value) return;
+    if (this._cache.has(cacheKey)) {
+      this._cache.delete(cacheKey);
+    }
+    this._cache.set(cacheKey, value);
+    if (this._cache.size > this._MAX_CACHE_SIZE) {
+      const oldestKey = this._cache.keys().next().value;
+      this._cache.delete(oldestKey);
+    }
   },
 
   /**
@@ -89,7 +125,7 @@ const ApiService = {
   // 1. GỌI GEMINI VISION API ĐỂ THẨM ĐỊNH HÌNH ẢNH (VLM ENGINE)
   // ===========================================================================
   async callGeminiVisionApi(apiKey, base64Data, mimeType, userText, systemPrompt) {
-    const cacheKey = this.generateCacheKey(base64Data, userText);
+    const cacheKey = this.generateCacheKey(base64Data, userText, systemPrompt, 'gemini');
     if (this._cache.has(cacheKey)) {
       console.log(`[API Cache] HIT cache cho ảnh (${cacheKey})`);
       this.logTelemetry({
@@ -110,7 +146,7 @@ const ApiService = {
       try {
         const textResult = await this.executeWithRetry(async () => {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
-          const resp = await fetch(url, {
+          const resp = await this.fetchWithTimeout(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -156,12 +192,7 @@ const ApiService = {
 
         if (textResult) {
           this.activeGeminiModel = modelName;
-          // Lưu vào Cache
-          this._cache.set(cacheKey, textResult);
-          if (this._cache.size > this._MAX_CACHE_SIZE) {
-            const oldestKey = this._cache.keys().next().value;
-            this._cache.delete(oldestKey);
-          }
+          this._setCache(cacheKey, textResult);
           return textResult;
         }
       } catch (e) {
@@ -280,16 +311,23 @@ const ApiService = {
   // 3. GỌI OPENAI VISION API (GPT-4o-mini)
   // ===========================================================================
   async callOpenAiVisionApi(apiKey, base64Data, mimeType, userText, systemPrompt) {
-    const cacheKey = this.generateCacheKey(base64Data, userText);
+    const cacheKey = this.generateCacheKey(base64Data, userText, systemPrompt, 'openai');
     if (this._cache.has(cacheKey)) {
       console.log(`[API Cache] HIT cache cho OpenAI Vision (${cacheKey})`);
+      this.logTelemetry({
+        provider: 'openai',
+        model: AdvConfig.OPENAI_MODEL,
+        latencyMs: 0,
+        status: 'CACHE_HIT',
+        tokens: { prompt: 0, candidates: 0, total: 0 }
+      });
       return this._cache.get(cacheKey);
     }
 
     const startTime = performance.now();
 
     const textResult = await this.executeWithRetry(async () => {
-      const resp = await fetch(AdvConfig.OPENAI_API_URL, {
+      const resp = await this.fetchWithTimeout(AdvConfig.OPENAI_API_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -336,7 +374,7 @@ const ApiService = {
     });
 
     if (textResult) {
-      this._cache.set(cacheKey, textResult);
+      this._setCache(cacheKey, textResult);
     }
     return textResult;
   },
@@ -487,7 +525,7 @@ const ApiService = {
         base64: targetImg.base64,
         mimeType: targetImg.mimeType || 'image/jpeg',
         prompt: agentPrompt,
-        systemPrompt: window.PersonaPrompt.BUILD_CORE_PERSONA()
+        systemPrompt: window.PersonaPrompt.getVisionSystemPrompt("Bạn", "F&B", "Facebook Feed", "sales")
       });
     } catch (e) {
       agentResponse = `Lỗi: ${e.message}`;

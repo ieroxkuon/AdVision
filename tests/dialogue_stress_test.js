@@ -441,6 +441,18 @@ Hy vọng bảng điểm này hữu ích cho bạn!
     runner.assert(visionPrompt.includes("[AGENT PLANNER & DYNAMIC RAG RULES]"), "Vision Prompt chưa nhận RAG context");
   });
 
+  runner.test("Đa dạng lời chào & sửa lỗi ngữ pháp (không lặp 'lĩnh vực ngành', viết hoa đầu câu)", () => {
+    const greetings = new Set();
+    for (let i = 0; i < 20; i++) {
+      greetings.add(PersonaPrompt.getInitialGreetingLines()[0]);
+    }
+    runner.assert(greetings.size >= 2, `Lời chào phải có ít nhất 2 biến thể ngẫu nhiên, thực tế: ${greetings.size}`);
+
+    const vp = PersonaPrompt.buildVisionUserPrompt("bạn", "F&B", { fileName: "ad.jpg" }, 0, 1, "xem giúp", "", "Facebook", "sales");
+    runner.assert(!vp.includes("lĩnh vực ngành"), "Không được lặp từ 'lĩnh vực ngành'");
+    runner.assert(!vp.includes('"bạn muốn'), "Không được viết thường chữ 'bạn' ở đầu câu hỏi gợi ý");
+  });
+
   // In kết quả tổng kết
   runner.printSummary(startTime);
 }

@@ -122,17 +122,19 @@ const AppController = {
     );
   },
 
-  // Lời chào mở đầu (không gọi API → dùng Adaptive Delay để tạo nhịp tự nhiên)
+  // Lời chào mở đầu (đa dạng ngẫu nhiên tự nhiên + Adaptive Delay)
   async playInitialGreeting() {
     UIController.elements.chatContainer.innerHTML = '';
     UIController.showTypingIndicator();
     await UIController.waitAdaptiveDelay(0, 800);
     UIController.hideTypingIndicator();
-    await UIController.streamLines([
-      "Chào bạn, mình là Nguyễn Hoàng An - Cố vấn Thẩm định Thị giác Quảng cáo.",
-      "Bạn đang chuẩn bị triển khai chiến dịch cho sản phẩm hoặc ngành hàng nào vậy?",
-      "Bạn có thể nhắn tin trao đổi hoặc bấm vào biểu tượng kẹp giấy 📎 ở dưới để gửi ảnh cho mình xem ngay nhé!"
-    ]);
+    const greetingLines = (window.PersonaPrompt && PersonaPrompt.getInitialGreetingLines)
+      ? PersonaPrompt.getInitialGreetingLines()
+      : [
+          "Chào bạn, mình là Nguyễn Hoàng An - Cố vấn Thẩm định Thị giác Quảng cáo.",
+          "Bạn đang chuẩn bị triển khai chiến dịch cho sản phẩm hoặc ngành hàng nào vậy?"
+        ];
+    await UIController.streamLines(greetingLines);
   },
 
   /**
@@ -1372,7 +1374,9 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         ? PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName)
         : (this.state.userName || "bạn");
       
-      const welcomeMsg = `Chào ${callName}, phiên thẩm định mới đã sẵn sàng! Bạn có thể nhấn 📎 để tải ảnh quảng cáo hoặc nhập câu hỏi cho mình nhé.`;
+      const welcomeMsg = (window.PersonaPrompt && PersonaPrompt.getNewChatGreeting)
+        ? PersonaPrompt.getNewChatGreeting(callName)
+        : `Chào ${callName}, phiên thẩm định mới đã sẵn sàng! Bạn có thể nhấn 📎 để tải ảnh quảng cáo hoặc nhập câu hỏi cho mình nhé.`;
       UIController.streamLines([welcomeMsg]);
       this.updateSystemStatus();
     } else {

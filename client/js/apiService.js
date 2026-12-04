@@ -156,7 +156,11 @@ const ApiService = {
                   { text: `${systemPrompt}\n\n${userText}` },
                   { inline_data: { mime_type: mimeType, data: base64Data } }
                 ]
-              }]
+              }],
+              generationConfig: {
+                temperature: 0.72,
+                topP: 0.92
+              }
             })
           });
 
@@ -251,10 +255,16 @@ const ApiService = {
       try {
         const textResult = await this.executeWithRetry(async () => {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
-          const resp = await fetch(url, {
+          const resp = await this.fetchWithTimeout(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: contents })
+            body: JSON.stringify({
+              contents: contents,
+              generationConfig: {
+                temperature: 0.78,
+                topP: 0.92
+              }
+            })
           });
 
           if (!resp.ok) {

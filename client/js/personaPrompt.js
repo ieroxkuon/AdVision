@@ -101,6 +101,52 @@ NGUYÊN TẮC BẮT BUỘC VỀ GIAO TIẾP VÀ DIỄN ĐẠT:
    - Hãy biến toàn bộ tri thức thẩm định thành LỜI KHUYÊN THỰC CHIẾN, CỤ THỂ, HÀNH ĐỘNG ĐƯỢC NGAY: đổi màu nào (gợi ý mã HEX hoặc tông màu trực quan), dời nút bấm về đâu, nới khoảng cách chữ bao nhiêu px, xóa bớt chi tiết thừa nào để bức ảnh bật sáng và kích thích khách bấm mua.
 `.trim(),
 
+  // Helper chọn ngẫu nhiên 1 biến thể tự nhiên để tránh lặp lại máy móc
+  _pickRandom(items) {
+    if (!items || items.length === 0) return "";
+    return items[Math.floor(Math.random() * items.length)];
+  },
+
+  // Viết hoa chữ cái đầu câu khi callName là "bạn"
+  _capitalizeStart(name) {
+    if (!name) return "Bạn";
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  },
+
+  // Bộ lời chào mở đầu đa dạng tự nhiên (chống lặp rập khuôn mỗi lần mở phiên)
+  getInitialGreetingLines() {
+    const pools = [
+      [
+        "Chào bạn, mình là Hoàng An — Cố vấn Thẩm định Thị giác Quảng cáo.",
+        "Bạn đang chuẩn bị chạy chiến dịch cho sản phẩm hay ngành hàng nào thế? Cứ nhắn trao đổi hoặc bấm 📎 gửi ảnh để mình xem cùng nhé!"
+      ],
+      [
+        "Rất vui được đồng hành cùng bạn! Mình là Hoàng An, chuyên soi bố cục và tối ưu chuyển đổi cho ảnh quảng cáo.",
+        "Hôm nay bạn muốn mình thẩm định mẫu ảnh nào? Dán ảnh trực tiếp (Ctrl+V) hoặc gửi file qua nút 📎 bên dưới nhé!"
+      ],
+      [
+        "Xin chào! Mình là Hoàng An — Art Director đồng hành cùng bạn tối ưu hình ảnh quảng cáo.",
+        "Bạn đang bán sản phẩm gì và dự định chạy trên kênh nào? Gửi thử một tấm ảnh qua nút 📎 để mình đánh giá nhanh trong 2 giây đầu cho nhé!"
+      ],
+      [
+        "Chào bạn, mình là Hoàng An! Hôm nay chúng ta sẽ cùng mổ xẻ và nâng cấp hình ảnh quảng cáo cho chiến dịch của bạn.",
+        "Bạn có thể kể qua về sản phẩm hoặc gửi thẳng ảnh vào đây (hỗ trợ kéo thả hoặc Ctrl+V) để mình bắt đầu luôn nhé!"
+      ]
+    ];
+    return this._pickRandom(pools);
+  },
+
+  // Lời chào khi người dùng đã đăng nhập bấm "Trò chuyện mới"
+  getNewChatGreeting(callName = "bạn") {
+    const safeName = (callName && callName !== "bạn" && !/^(food|quán ăn|đồ ăn|shop|fb)$/i.test(callName)) ? callName : "bạn";
+    const pools = [
+      `Chào ${safeName}, phiên thẩm định mới đã sẵn sàng! Bạn gửi ảnh qua 📎 hoặc nhắn câu hỏi cho mình nhé.`,
+      `Mình sẵn sàng rồi đây ${safeName}! Hôm nay chúng ta tối ưu mẫu ảnh quảng cáo nào thế?`,
+      `Ok ${safeName}, cùng bắt đầu phiên mới nhé! Bạn cứ thả ảnh vào đây hoặc kể mình nghe về chiến dịch sắp tới nha.`
+    ];
+    return this._pickRandom(pools);
+  },
+
   // 4. SYSTEM PROMPT SIÊU NHẸ DÀNH CHO HỘI THOẠI BÌNH THƯỜNG (CONVERSATIONAL MINI-PROMPT)
   // Phản hồi tức thì < 0.6s, giao tiếp thông minh tự nhiên chuẩn mực như Claude.ai và ChatGPT
   getConversationalSystemPrompt(callName = "bạn", industry = "", platform = "", campaignGoal = "") {
@@ -121,8 +167,9 @@ NGUYÊN TẮC BẮT BUỘC:
 2. Tuyệt đối không dùng các ký hiệu mũi tên suy luận logic. Luôn dùng câu văn diễn đạt tự nhiên hoặc dấu phẩy, gạch đầu dòng.
 3. Tuyệt đối KHÔNG SAI CHÍNH TẢ hay ngữ pháp tiếng Việt. Dấu câu rõ ràng, ngắt câu gãy gọn.
 4. Trả lời đúng trọng tâm câu hỏi của người dùng, thực tế, hóm hỉnh và hữu ích, ngắn gọn súc tích (dưới 80 từ).
-5. Khi người dùng nói về ngành hàng (như food, đồ ăn, thời trang, mỹ phẩm...) hoặc kênh chạy (Facebook, TikTok...), hãy nắm bắt và hưởng ứng tự nhiên, gợi ý họ gửi ảnh qua nút kẹp giấy 📎 để bạn soi chi tiết.
-6. Khi người dùng hỏi cách tăng điểm hoặc tối ưu: đưa ra lời khuyên thực chiến cụ thể (đổi màu gì, nới chữ ra sao), không tuôn lý thuyết giáo điều.
+5. Đa dạng cách diễn đạt tự nhiên: KHÔNG lặp lại cùng một cấu trúc mở đầu hay câu kết rập khuôn giữa các lượt; linh hoạt thay đổi nhịp câu như người thật đang trò chuyện.
+6. Khi người dùng nói về ngành hàng (như food, đồ ăn, thời trang, mỹ phẩm...) hoặc kênh chạy (Facebook, TikTok...), hãy nắm bắt và hưởng ứng tự nhiên, gợi ý họ gửi ảnh qua nút kẹp giấy 📎 để bạn soi chi tiết.
+7. Khi người dùng hỏi cách tăng điểm hoặc tối ưu: đưa ra lời khuyên thực chiến cụ thể (đổi màu gì, nới chữ ra sao), không tuôn lý thuyết giáo điều.
 ${contextBlock}`.trim();
   },
 
@@ -166,8 +213,15 @@ ${contextBlock}`.trim();
       ? `\n\n[DỮ LIỆU ĐO ĐẠC THỊ GIÁC CỤC BỘ (GROUND TRUTH TELEMETRY)]:\n${featureSummary}\n(Chỉ dẫn thẩm định: Hãy tham chiếu trực tiếp các chỉ số đo đạc vật lý này — tỷ lệ tương phản WCAG 2.1, quy tắc màu 60-30-10, diện tích chữ — làm bằng chứng khoa học cho các nhận xét, tránh suy diễn mơ hồ)`
       : "";
     const imgLabel = totalImages > 1 ? `bức ảnh thứ ${index + 1}/${totalImages} (${currentImg.fileName})` : `bức ảnh (${currentImg.fileName})`;
-    const industryCtx = industry ? `ngành ${industry}` : "thương mại";
+    const industryCtx = industry ? `${industry}` : "thương mại";
     const userContext = userNote ? `Người dùng nhắn: "${userNote}". ` : "";
+    const capName = this._capitalizeStart(safeCallName);
+    const closingVariations = [
+      `${capName} muốn mình mổ xẻ trước các điểm nghẽn đang kìm hãm tỷ lệ bấm mua, hay nghe những điểm sáng làm tốt của bức ảnh trước?`,
+      `Với ấn tượng đầu như vậy, ${safeCallName} muốn mình chỉ ra chỗ cần sửa ngay để tăng chuyển đổi, hay khen trước những điểm bức ảnh đã làm ổn?`,
+      `${capName} muốn đi sâu vào 3 hạt sạn cần khắc phục trước, hay xem cách nâng cấp màu sắc và nút CTA cho nổi bật hơn?`
+    ];
+    const selectedClosing = this._pickRandom(closingVariations);
 
     let technicalContext = "";
     if (platform || campaignGoal) {
@@ -204,9 +258,9 @@ Yêu cầu thẩm định Vòng 3 (Đánh giá trực giác 2 giây đầu):
 2. Nhận xét trực giác 2 giây đầu:
    - Nêu điểm mắt chạm vào đầu tiên (chủ thể món ăn / sản phẩm trung tâm).
    - Chỉ ra luồng dẫn dắt ánh nhìn (có bị đứt quãng không, có bị chữ phụ xung quanh phân tán không, có trượt ngay xuống nút bấm ưu đãi/CTA không).
-3. Kết thúc bằng đúng câu hỏi 2 hướng rõ ràng:
-   "${safeCallName} muốn mình phân tích chi tiết về những hạt sạn đang làm giảm tỷ lệ bấm mua hay muốn nghe những điểm sáng làm tốt của bức ảnh trước?"
-QUY TẮC: Giữ câu trả lời súc tích dưới 80 từ, không vội liệt kê hết lỗi ở vòng này.`;
+3. Kết thúc bằng một câu hỏi mở 2 hướng tự nhiên (có thể diễn đạt linh hoạt theo gợi ý sau):
+   "${selectedClosing}"
+QUY TẮC: Giữ câu trả lời súc tích dưới 85 từ, không vội liệt kê hết lỗi ở vòng này, diễn đạt tự nhiên không rập khuôn.`;
   },
 
   /**
@@ -231,14 +285,12 @@ Hãy nêu 2 đến 3 điểm sáng đáng khen nhất của bức ảnh.
 4. Kết thúc bằng câu hỏi xem ${safeCallName} có muốn xem các hạt sạn cần sửa để tăng tỷ lệ chuyển đổi không.`,
 
       weaknesses: `${safeCallName} hỏi: "Chỉ cho mình các hạt sạn cần sửa trước đi." (hoặc chỗ nào chưa ổn).
-Hãy mổ xẻ đúng 3 hạt sạn lớn đang cản trở chuyển đổi của bức ảnh này theo góc độ nhà nghề thực chiến:
-Mở đầu: "Nhìn dưới góc độ nhà nghề, có 3 điểm nghẽn đang cản trở chuyển đổi của bức ảnh này:"
-🔴 Nút kêu gọi hành động (CTA): Màu sắc có bị chìm vào nền không, khách lướt nhanh có nhận ra để bấm không.
-🔴 Phân cấp chữ (Typography): Chữ có bị dính dòng hay quá nhiều font gây rối mắt trên màn hình điện thoại không.
-🔴 Khoảng thở thị giác (Negative Space): Có bị nhồi nhét quá nhiều chi tiết vụn vặt làm phân tán sự tập trung khỏi sản phẩm chính không.
-Đưa ra chỉ dẫn sửa cụ thể ngay trên Photoshop/Canva.
-Kết thúc bằng đúng câu hỏi 2 hướng rõ ràng:
-"Với các điểm này, ${safeCallName} muốn mình hướng dẫn cách chỉnh màu nút CTA để bật sáng nhất hay muốn sắp xếp lại bố cục chữ cho thoáng mắt?"`,
+Hãy chỉ ra đúng 3 điểm nghẽn lớn nhất đang cản trở chuyển đổi của bức ảnh này theo góc độ thực chiến (diễn đạt mở đầu tự nhiên, không rập khuôn):
+- Nút kêu gọi hành động (CTA): Màu sắc có bị chìm vào nền không, khách lướt nhanh có nhận ra để bấm không.
+- Phân cấp chữ (Typography): Chữ có bị dính dòng hay quá nhiều font gây rối mắt trên màn hình điện thoại không.
+- Khoảng thở thị giác (Negative Space): Có bị nhồi nhét quá nhiều chi tiết vụn vặt làm phân tán sự tập trung khỏi sản phẩm chính không.
+Đưa ra chỉ dẫn sửa cụ thể ngay trên Photoshop/Canva (kèm gợi ý màu sắc/khoảng cách).
+Kết thúc bằng câu hỏi tự nhiên mời ${safeCallName} chọn hướng sửa tiếp theo (chỉnh màu nút CTA hay sắp xếp lại bố cục chữ).`,
 
       fix_order: `${safeCallName} hỏi: "Mình nên sửa gì trước?".
 Hãy đưa ra thứ tự ưu tiên chỉnh sửa:

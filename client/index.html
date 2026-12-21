@@ -99,6 +99,49 @@
       border-right-width: 0;
     }
 
+    /* =====================================================================
+       MOBILE SIDEBAR — overlay slide-in/out (kiểu ChatGPT mobile)
+       Che đè lên chat thay vì đẩy layout; có backdrop mờ phía sau.
+       ===================================================================== */
+    #sidebar-backdrop {
+      display: none;
+    }
+    @media (max-width: 767px) {
+      #sidebar,
+      #sidebar.sidebar-collapsed {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 280px;
+        min-width: 280px;
+        max-width: 85vw;
+        opacity: 1;
+        border-right-width: 1px;
+        transform: translateX(-100%);
+        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+        z-index: 50;
+      }
+      #sidebar:not(.sidebar-collapsed) {
+        transform: translateX(0);
+        box-shadow: 0 0 48px rgba(0, 0, 0, 0.28);
+      }
+      #sidebar-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 15, 14, 0.42);
+        z-index: 45;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+      }
+      body.sidebar-open-mobile #sidebar-backdrop {
+        opacity: 1;
+        pointer-events: auto;
+      }
+    }
+
     /* Nút con mắt cố định ở góc trái */
     #btn-eye-logo {
       transition: transform 0.15s ease, background-color 0.15s ease;
@@ -389,6 +432,9 @@
        =================================================================== -->
   <div class="flex flex-1 w-full h-full overflow-hidden">
 
+    <!-- BACKDROP mobile: chạm ra ngoài để đóng sidebar overlay -->
+    <div id="sidebar-backdrop"></div>
+
     <!-- =================================================================
          SIDEBAR (CLAUDE.AI STYLE)
          ================================================================= -->
@@ -398,7 +444,6 @@
       <!-- Sidebar Top Spacer để né nút Con Mắt cố định -->
       <div class="h-16 flex items-center pl-16 pr-4 shrink-0">
         <span class="font-bold text-sm tracking-tight text-claudeText dark:text-claudeDarkText">AdVision AI</span>
-        <span class="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-claudeCoral/10 text-claudeCoral font-semibold">SOA v2</span>
       </div>
 
       <!-- Nút Trò chuyện mới -->
@@ -722,7 +767,7 @@
           <span class="text-[10px] text-claudeMuted dark:text-claudeDarkMuted font-medium">hoặc bằng email</span>
           <span class="flex-1 h-px bg-claudeBorder dark:bg-claudeDarkBorder"></span>
         </div>
-        <input type="email" id="input-login-email" placeholder="tenban@gmail.com" autocomplete="email"
+        <input type="email" id="input-login-email" placeholder="example@gmail.com" autocomplete="email"
           class="w-full text-sm px-3.5 py-2.5 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder bg-claudeSidebar dark:bg-claudeDarkSidebar text-claudeText dark:text-claudeDarkText outline-none focus:border-claudeCoral focus:ring-2 focus:ring-claudeCoral/10">
         <p id="email-login-error" class="hidden text-[11px] text-rose-500"></p>
         <button id="btn-send-otp"

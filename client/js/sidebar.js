@@ -94,16 +94,25 @@ const SidebarController = (() => {
   // ---------------------------------------------------------------------------
   // 2. SIDEBAR TOGGLE BẰNG NÚT CON MẮT
   // ---------------------------------------------------------------------------
+  // Mobile: sidebar là overlay fixed -> đồng bộ class backdrop trên body
+  function _syncMobileBackdrop() {
+    const isMobile = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+    const open = !!(sidebar && !sidebar.classList.contains('sidebar-collapsed'));
+    document.body.classList.toggle('sidebar-open-mobile', !!(isMobile && open));
+  }
+
   function openSidebar() {
     if (!sidebar) return;
     sidebar.classList.remove('sidebar-collapsed');
     try { localStorage.setItem('adv_sidebar_open', 'true'); } catch (e) { }
+    _syncMobileBackdrop();
   }
 
   function closeSidebar() {
     if (!sidebar) return;
     sidebar.classList.add('sidebar-collapsed');
     try { localStorage.setItem('adv_sidebar_open', 'false'); } catch (e) { }
+    _syncMobileBackdrop();
   }
 
   function toggleSidebar() {
@@ -245,7 +254,7 @@ const SidebarController = (() => {
     const email = (loginEmailInput?.value || '').trim().toLowerCase();
     _setStepError(emailLoginErrorEl, '');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      _setStepError(emailLoginErrorEl, 'Nhập địa chỉ Gmail hợp lệ (vd: tenban@gmail.com)');
+      _setStepError(emailLoginErrorEl, 'Nhập địa chỉ Gmail hợp lệ (vd: example@gmail.com)');
       return;
     }
     const originalHtml = btnSendOtp?.innerHTML;
@@ -675,6 +684,10 @@ const SidebarController = (() => {
     }
 
     if (route.name === 'chat') {
+      // Mobile: chọn phiên xong tự trượt sidebar vào để xem chat (kiểu ChatGPT)
+      if (window.matchMedia && window.matchMedia('(max-width: 767px)').matches) {
+        closeSidebar();
+      }
       if (!window.StorageService || !route.sessionId) {
         window.AppRouter.navigate('/', { replace: true, skipNewChat: true });
         window.AppController?.startNewChat(false);
@@ -802,6 +815,11 @@ const SidebarController = (() => {
     } else {
       openSidebar();
     }
+    _syncMobileBackdrop();
+
+    // Backdrop mobile: chạm ra ngoài sidebar để đóng
+    document.getElementById('sidebar-backdrop')?.addEventListener('click', closeSidebar);
+    window.matchMedia?.('(max-width: 767px)')?.addEventListener?.('change', _syncMobileBackdrop);
 
     // Sự kiện Nút Con Mắt cố định
     eyeBtn?.addEventListener('click', toggleSidebar);

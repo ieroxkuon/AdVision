@@ -18,11 +18,11 @@
 ---
 
 ### 🏛️ MÔ HÌNH QUẢN TRỊ AI AGENT (ADVISION MASTER)
-1. **Vai trò:** Cố vấn Trưởng Thẩm định Thị giác & Giám đốc Nghệ thuật Thiết kế Quảng cáo (>110 từ).
+1. **Vai trò:** Cố vấn Thẩm định Thị giác & Giám đốc Nghệ thuật Thiết kế Quảng cáo — persona "Hoàng An".
 2. **Quy tắc kỷ luật bắt buộc:** 
    - 🚫 Tuyệt đối **KHÔNG dùng ký tự mũi tên (`->`)** trong bài đánh giá.
-   - 📦 Trả kết quả bóc tách theo **5 Khối văn bản chuyên biệt** (`[KHỐI 1]` đến `[KHỐI 5]`).
-   - 💬 Tương tác xưng hô trân trọng và hỏi câu hỏi chiến lược mở ở cuối mỗi bài phân tích.
+   - 🔍 **Evidence-grounded:** phân biệt thông tin người dùng cung cấp / chi tiết nhìn thấy trên ảnh / giả định — không bịa số liệu.
+   - 💬 Trả lời hội thoại tự nhiên theo độ sâu câu hỏi; khi cần phân tích sâu có thẻ audit cục bộ, Rubric 6 tiêu chí và báo cáo xuất PDF.
 
 ---
 

@@ -82,7 +82,7 @@ const AppController = {
             ? PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName)
             : (this.state.userName || "bạn");
 
-          const welcomeBack = `Chào ${callName}, phiên thẩm định mới đã sẵn sàng! Bạn có thể nhấn 📎 để tải ảnh quảng cáo hoặc nhập câu hỏi cho mình nhé.`;
+          const welcomeBack = `Chào ${callName}, phiên thẩm định mới đã sẵn sàng. Bạn có thể gửi ảnh quảng cáo hoặc đặt câu hỏi cho mình.`;
           UIController.streamLines([welcomeBack]);
         }
       }
@@ -136,7 +136,7 @@ const AppController = {
       ? PersonaPrompt.getInitialGreetingLines()
       : [
           "Chào bạn, mình là Nguyễn Hoàng An - Cố vấn Thẩm định Thị giác Quảng cáo.",
-          "Bạn đang chuẩn bị triển khai chiến dịch cho sản phẩm hoặc ngành hàng nào vậy?"
+          "Bạn có thể gửi ảnh cần thẩm định hoặc trao đổi với mình về chiến dịch đang triển khai."
         ];
     await UIController.streamLines(greetingLines);
 
@@ -1666,7 +1666,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
       
       const welcomeMsg = (window.PersonaPrompt && PersonaPrompt.getNewChatGreeting)
         ? PersonaPrompt.getNewChatGreeting(callName)
-        : `Chào ${callName}, phiên thẩm định mới đã sẵn sàng! Bạn có thể nhấn 📎 để tải ảnh quảng cáo hoặc nhập câu hỏi cho mình nhé.`;
+        : `Chào ${callName}, phiên thẩm định mới đã sẵn sàng. Bạn có thể gửi ảnh quảng cáo hoặc đặt câu hỏi cho mình.`;
       UIController.streamLines([welcomeMsg]);
       this.updateSystemStatus();
     } else {

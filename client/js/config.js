@@ -14,20 +14,22 @@ const AdvConfig = {
   // THÔNG TIN KIẾN TRÚC MÔ HÌNH VLM (THEO YÊU CẦU ĐỒ ÁN TỐT NGHIỆP)
   VLM_SPECIFICATION: {
     ENGINE_TYPE: "Vision-Language Model (VLM) Multimodal",
-    PRIMARY_MODEL: "gemini-2.5-flash",
+    PRIMARY_MODEL: "gemini-3.5-flash-lite",
     VISION_ENCODER_TECH: "Vision Transformer (ViT) kết hợp Multimodal Joint Embedding",
     SECONDARY_MODEL: "gpt-4o-mini",
     FOCUS_DOMAIN: "Hình ảnh quảng cáo thương mại (F&B, E-commerce, Retail)"
   },
 
-  // Danh sách các model Gemini thử tuần tự (nhanh nhất đặt đầu)
-  // gemini-2.5-flash là model chính theo VLM_SPECIFICATION, đặt đầu danh sách
+  // Danh sách các model Gemini thử tuần tự (nhanh/ổn định nhất đặt đầu)
+  // Lưu ý: key API mới (post-2025) không còn truy cập được nhánh gemini-2.x/1.5
+  // (trả 404 "no longer available to new users") — ưu tiên nhánh gemini-3.x.
+  // Hai model cuối giữ lại cho API key thế hệ cũ vẫn còn quyền truy cập.
   GEMINI_MODELS: [
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash',
     'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash',
-    'gemini-2.0-flash-lite',
-    'gemini-1.5-flash'
+    'gemini-2.0-flash'
   ],
 
   // Cấu hình mô hình OpenAI Vision

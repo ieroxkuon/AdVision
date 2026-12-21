@@ -16,12 +16,13 @@
 const express = require('express');
 const router  = express.Router();
 
+// Thứ tự ưu tiên: nhánh gemini-3.x (key mới); 2.x chỉ còn cho key thế hệ cũ.
 const GEMINI_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash',
   'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
-  'gemini-1.5-flash'
+  'gemini-2.0-flash'
 ];
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
@@ -81,7 +82,7 @@ router.post('/', async (req, res) => {
     } else {
       // --- Google Gemini (mặc định, hỗ trợ cả 1 ảnh và nhiều ảnh A/B) ---
       result = await callGemini({
-        image, images, mimeType, systemPrompt, userText, model: model || 'gemini-2.5-flash', apiKey: effectiveKey
+        image, images, mimeType, systemPrompt, userText, model: model || 'gemini-3.5-flash-lite', apiKey: effectiveKey
       });
     }
 

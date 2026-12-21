@@ -209,9 +209,9 @@ async function runSystemUnitTests() {
   });
 
   await runner.test("getPrioritizedGeminiModels ưu tiên activeGeminiModel lên đầu danh sách", () => {
-    ApiService.activeGeminiModel = "gemini-2.5-flash";
+    ApiService.activeGeminiModel = "gemini-3.5-flash-lite";
     const list = ApiService.getPrioritizedGeminiModels();
-    runner.assertEqual(list[0], "gemini-2.5-flash", "Model đang hoạt động tốt phải đứng đầu");
+    runner.assertEqual(list[0], "gemini-3.5-flash-lite", "Model đang hoạt động tốt phải đứng đầu");
   });
 
   await runner.test("logTelemetry giữ giới hạn tối đa 50 bản ghi nhật ký hiệu năng", () => {

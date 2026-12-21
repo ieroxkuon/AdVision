@@ -2,7 +2,7 @@
  * =============================================================================
  * ADVISION AI - DỊCH VỤ KẾT NỐI MÔ HÌNH THỊ GIÁC NGÔN NGỮ (VLM UNIVERSAL ADAPTER)
  * =============================================================================
- * Đảm nhiệm giao tiếp chuẩn hóa với Google Gemini Vision API (Mô hình chính: gemini-2.5-flash)
+ * Đảm nhiệm giao tiếp chuẩn hóa với Google Gemini Vision API (Mô hình chính: gemini-3.5-flash-lite)
  * và OpenAI Vision API (gpt-4o-mini).
  * 
  * KIẾN TRÚC TẦNG ĐIỀU PHỐI (COMPOUND AI SYSTEM - LAYER 1):

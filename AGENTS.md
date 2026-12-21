@@ -17,7 +17,7 @@
 ## Environment variables
 
 - `GEMINI_API_KEY` — bắt buộc cho `/api/analyze` (server-side fallback khi client không gửi key).
-- `GMAIL_USER` + `GMAIL_APP_PASSWORD` — tùy chọn, cho tính năng đăng nhập Gmail OTP (`/api/auth/send-otp`, `/api/auth/verify-otp`). App Password lấy tại https://myaccount.google.com/apppasswords (cần bật 2FA). Không cấu hình → local chạy DEV MODE echo mã về client; trên Vercel bắt buộc cấu hình mới gửi được mail.
+- `SMTP_HOST` + `SMTP_PORT` + `SMTP_USER` + `SMTP_PASS` (+ optional `SMTP_FROM`, `SMTP_SECURE`) — tùy chọn, cho tính năng đăng nhập email OTP (`/api/auth/send-otp`, `/api/auth/verify-otp`). SMTP tổng quát — dùng được với Gmail, Brevo, Resend... Biến cũ `GMAIL_USER`/`GMAIL_APP_PASSWORD` vẫn được fallback (map sang smtp.gmail.com:587). Không cấu hình → local chạy DEV MODE echo mã về client; trên Vercel bắt buộc cấu hình mới gửi được mail.
 - OTP store là in-memory Map (đủ cho quy mô demo; serverless multi-instance không share state).
 
 ## Knowledge base pipeline (ngoài app code)

@@ -6,9 +6,14 @@
  *   POST /api/auth/send-otp   { email }        -> gửi mã 6 số (hết hạn 5 phút)
  *   POST /api/auth/verify-otp { email, code }  -> xác thực, trả về user profile
  *
- * Cấu hình gửi mail (biến môi trường):
- *   GMAIL_USER          — địa chỉ Gmail dùng để gửi (vd: bạn@gmail.com)
- *   GMAIL_APP_PASSWORD  — App Password 16 ký tự (KHÔNG phải mật khẩu thường)
+ * Cấu hình gửi mail (biến môi trường) — SMTP tổng quát, dùng được với Gmail,
+ * Brevo, Resend, SendGrid...:
+ *   SMTP_HOST         — vd: smtp.gmail.com / smtp-relay.brevo.com / smtp.resend.com
+ *   SMTP_PORT         — 587 (STARTTLS) hoặc 465 (SSL)
+ *   SMTP_USER         — username/login SMTP
+ *   SMTP_PASS         — mật khẩu SMTP / API key (Gmail: App Password 16 ký tự)
+ *   SMTP_FROM         — (tuỳ chọn) địa chỉ "From" hiển thị, mặc định = SMTP_USER
+ * Tương thích ngược: nếu chỉ có GMAIL_USER + GMAIL_APP_PASSWORD thì tự map sang SMTP Gmail.
  *
  * Lưu ý kiến trúc: OTP store là in-memory (Map) — phù hợp demo/đồ án;
  * serverless nhiều instance có thể không share state, chấp nhận cho quy mô nhỏ.
@@ -38,24 +43,42 @@ function cleanExpired() {
   }
 }
 
-function getTransporter() {
-  const user = process.env.GMAIL_USER;
-  const pass = process.env.GMAIL_APP_PASSWORD;
-  if (!user || !pass) return null;
-  return nodemailer.createTransport({
-    service: 'gmail',
+function getSmtpConfig() {
+  // Ưu tiên biến SMTP_* tổng quát; fallback sang biến Gmail cũ
+  const host = process.env.SMTP_HOST;
+  const user = process.env.SMTP_USER || process.env.GMAIL_USER;
+  const pass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD;
+  if (!host || !user || !pass) return null;
+  return {
+    host,
+    port: parseInt(process.env.SMTP_PORT || '587', 10),
+    secure: process.env.SMTP_SECURE === 'true' || parseInt(process.env.SMTP_PORT || '587', 10) === 465,
     auth: { user, pass }
-  });
+  };
+}
+
+function getFromAddress() {
+  return process.env.SMTP_FROM || process.env.SMTP_USER || process.env.GMAIL_USER;
+}
+
+function isSmtpConfigured() {
+  return !!getSmtpConfig();
+}
+
+function getTransporter() {
+  const cfg = getSmtpConfig();
+  if (!cfg) return null;
+  return nodemailer.createTransport(cfg);
 }
 
 async function sendOtpEmail(email, code) {
   const transporter = getTransporter();
   if (!transporter) {
-    return { ok: false, error: 'Server chưa cấu hình GMAIL_USER / GMAIL_APP_PASSWORD' };
+    return { ok: false, error: 'Server chưa cấu hình SMTP (SMTP_HOST / SMTP_USER / SMTP_PASS)' };
   }
   try {
     await transporter.sendMail({
-      from: `"AdVision" <${process.env.GMAIL_USER}>`,
+      from: `"AdVision" <${getFromAddress()}>`,
       to: email,
       subject: `${code} là mã đăng nhập AdVision của bạn`,
       text: [
@@ -99,9 +122,9 @@ router.post('/send-otp', async (req, res) => {
 
   const out = { success: true, message: `Đã gửi mã 6 số tới ${email}` };
 
-  // Dev mode (chạy local, chưa cấu hình Gmail): bỏ qua SMTP, echo mã về client
+  // Dev mode (chạy local, chưa cấu hình SMTP): bỏ qua SMTP, echo mã về client
   // để test luồng đăng nhập. Trên Vercel production luôn bắt buộc gửi email thật.
-  if (!process.env.VERCEL && !process.env.GMAIL_USER) {
+  if (!process.env.VERCEL && !isSmtpConfigured()) {
     out.devCode = code;
     out.message = `DEV MODE: mã OTP là ${code} (chưa cấu hình Gmail)`;
     return res.json(out);

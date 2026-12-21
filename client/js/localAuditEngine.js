@@ -346,7 +346,6 @@ Hãy dùng audit này làm bằng chứng định lượng; VLM chỉ bổ sung 
       </div>
       <p class="text-[10px] text-claudeMuted dark:text-claudeDarkMuted mt-1">${this._escapeHtml(summary.verdict)} · ${summary.pass} đạt · ${summary.warn} cảnh báo · ${summary.fail} lỗi</p>
       <ul class="mt-1.5 space-y-1">${issuesHtml}</ul>
-      <p class="text-[9px] text-claudeMuted/80 dark:text-claudeDarkMuted/80 mt-1.5">Ground truth đo đạc cục bộ — VLM chỉ diễn giải ngữ nghĩa.</p>
     </div>`;
   }
 };

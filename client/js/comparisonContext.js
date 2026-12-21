@@ -173,7 +173,6 @@ const ComparisonContext = {
           ${boxHtml}
         </div>
         <ul class="mt-2.5 space-y-1.5">${itemsHtml}</ul>
-        <p class="text-[10px] opacity-60 mt-2">Vị trí do mô hình ước lượng — chọn một nhận xét để nổi bật vùng tương ứng.</p>
       </div>`);
     }
 

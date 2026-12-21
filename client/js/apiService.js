@@ -176,8 +176,10 @@ const ApiService = {
           }
 
           const json = await resp.json();
-          const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!text) throw new Error("Mô hình không trả về nội dung");
+          const parts = json.candidates?.[0]?.content?.parts || [];
+          const text = parts.map(p => p.text || '').join('').trim();
+          // Guard chống output suy giảm (model lite đôi khi trả vài ký tự) -> thử model kế tiếp
+          if (text.length < 30) throw new Error(`Mô hình trả về nội dung suy giảm (${text.length} ký tự)`);
 
           const latencyMs = Math.round(performance.now() - startTime);
           const usage = json.usageMetadata || {};
@@ -288,7 +290,8 @@ const ApiService = {
           }
 
           const json = await resp.json();
-          const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
+          const chatParts = json.candidates?.[0]?.content?.parts || [];
+          const text = chatParts.map(p => p.text || '').join('').trim();
           if (!text) throw new Error("Mô hình không trả về câu trả lời");
 
           const latencyMs = Math.round(performance.now() - startTime);
@@ -588,8 +591,9 @@ const ApiService = {
             throw new Error(errData.error?.message || `HTTP ${resp.status}`);
           }
           const json = await resp.json();
-          const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!text) throw new Error("Mô hình không trả về nội dung so sánh");
+          const abParts = json.candidates?.[0]?.content?.parts || [];
+          const text = abParts.map(p => p.text || '').join('').trim();
+          if (text.length < 30) throw new Error(`Mô hình trả về nội dung suy giảm (${text.length} ký tự)`);
           const usage = json.usageMetadata || {};
           this.logTelemetry({
             provider: 'google-gemini-multi-ab',

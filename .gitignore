@@ -8,3 +8,4 @@ __pycache__/
 .vercel
 .env*
 uploads/
+scripts/e2e_last_transcript.txt

@@ -98,7 +98,7 @@ function loadSystemSandbox() {
         ok: true,
         status: 200,
         json: async () => ({
-          candidates: [{ content: { parts: [{ text: "Mock VLM OK" }] } }],
+          candidates: [{ content: { parts: [{ text: "Mock VLM OK - phan hoi du dai danh cho kiem thu he thong" }] } }],
           usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 45, totalTokenCount: 165 }
         })
       };
@@ -164,11 +164,11 @@ async function runSystemUnitTests() {
     fetchCalls.length = 0;
 
     const r1 = await ApiService.callGeminiVisionApi("fake-key", "IMG_DATA_XYZ", "image/jpeg", "Soi ảnh", "Sys");
-    runner.assertEqual(r1, "Mock VLM OK", "Lần 1 phải trả về kết quả từ mock fetch");
+    runner.assertEqual(r1, "Mock VLM OK - phan hoi du dai danh cho kiem thu he thong", "Lần 1 phải trả về kết quả từ mock fetch");
     runner.assertEqual(fetchCalls.length, 1, "Lần 1 phải gọi fetch 1 lần");
 
     const r2 = await ApiService.callGeminiVisionApi("fake-key", "IMG_DATA_XYZ", "image/jpeg", "Soi ảnh", "Sys");
-    runner.assertEqual(r2, "Mock VLM OK", "Lần 2 phải trả về từ cache");
+    runner.assertEqual(r2, "Mock VLM OK - phan hoi du dai danh cho kiem thu he thong", "Lần 2 phải trả về từ cache");
     runner.assertEqual(fetchCalls.length, 1, "Lần 2 (Cache HIT) không được gọi thêm fetch");
 
     const latestLog = ApiService.getTelemetryLogs()[0];
@@ -312,7 +312,7 @@ async function runSystemUnitTests() {
       prompt: "So sánh A/B 2 ảnh",
       systemPrompt: "Sys"
     });
-    runner.assertEqual(res, "Mock VLM OK", "Phải trả về kết quả từ Multimodal API");
+    runner.assertEqual(res, "Mock VLM OK - phan hoi du dai danh cho kiem thu he thong", "Phải trả về kết quả từ Multimodal API");
     runner.assertEqual(fetchCalls.length, 1, "Phải gửi 2 ảnh trong đúng 1 request duy nhất");
     const sentBody = JSON.parse(fetchCalls[0].opts.body);
     runner.assertEqual(sentBody.contents[0].parts.length, 3, "Parts phải gồm 1 text + 2 inline_data ảnh");

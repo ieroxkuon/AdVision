@@ -86,7 +86,9 @@ const ClaimVerifier = {
       case 'contrast': {
         const ratio = this._parseRatio(t.wcag && t.wcag.contrastRatio);
         if (ratio === null) return none;
-        const measured = `${ratio.toFixed(1)}:1`;
+        // Lưu ý: contrastRatio là proxy palette (màu chủ đạo vs màu tương phản cao nhất),
+        // KHÔNG phải đo tương phản chữ-trên-nền thật -> verdict mang tính gợi ý đối chiếu.
+        const measured = `${ratio.toFixed(1)}:1 (proxy)`;
         if (claim.polarity === 'negative') {
           // Claim "tương phản kém" — bị bác nếu số đo đạt >= 4.5
           return ratio >= 4.5

@@ -8,8 +8,8 @@ test('gateway gửi đủ hai ảnh khi so sánh và hỏi tiếp với cả hai
   global.fetch = async (url, options) => {
     outgoing = JSON.parse(options.body);
     return { ok: true, json: async () => String(url).includes('openai')
-      ? { choices: [{ message: { content: 'Kết quả thử' } }] }
-      : { candidates: [{ content: { parts: [{ text: 'Kết quả thử' }] } }] } };
+      ? { choices: [{ message: { content: 'Kết quả thử nghiệm đủ dài để vượt ngưỡng suy giảm' } }] }
+      : { candidates: [{ content: { parts: [{ text: 'Kết quả thử nghiệm đủ dài để vượt ngưỡng suy giảm' }] } }] } };
   };
   const images = [{ base64: 'YQ==', mimeType: 'image/png' }, { base64: 'Yg==', mimeType: 'image/png' }];
   async function invoke(path, body) {
@@ -23,7 +23,7 @@ test('gateway gửi đủ hai ảnh khi so sánh và hỏi tiếp với cả hai
     for (const apiKey of ['test-google-key', 'sk-test-key']) {
       const result = await invoke('/', { images, apiKey, systemPrompt: 'So sánh', userText: 'Hai ảnh' });
       assert.equal(result.status, 200);
-      assert.equal(result.result.result, 'Kết quả thử');
+      assert.equal(result.result.result, 'Kết quả thử nghiệm đủ dài để vượt ngưỡng suy giảm');
       const serialized = JSON.stringify(outgoing);
       assert.ok(serialized.includes('YQ==') && serialized.includes('Yg=='));
       const follow = await invoke('/chat', { activeImageData: images, apiKey,

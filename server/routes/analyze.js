@@ -161,7 +161,11 @@ async function callGemini({ image, images, mimeType, systemPrompt, userText, mod
         }
 
         const json = await resp.json();
-        return json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const respParts = json.candidates?.[0]?.content?.parts || [];
+        const text = respParts.map(p => p.text || '').join('').trim();
+        // Guard chống output suy giảm -> fallback model kế tiếp
+        if (text.length < 30) throw new Error(`Mô hình trả về nội dung suy giảm (${text.length} ký tự)`);
+        return text;
       });
     } catch (err) {
       if (!firstErr) firstErr = err;
@@ -226,7 +230,8 @@ async function callGeminiChat({ newText, systemPrompt, conversationHistory, acti
         }
 
         const json = await resp.json();
-        return json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const chatParts = json.candidates?.[0]?.content?.parts || [];
+        return chatParts.map(p => p.text || '').join('').trim();
       });
     } catch (err) {
       if (!firstErr) firstErr = err;

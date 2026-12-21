@@ -489,11 +489,11 @@
 
           <!-- PHẦN 2: ĐĂNG NHẬP BẰNG GMAIL (OTP) / ĐĂNG XUẤT -->
           <div>
-            <!-- NÚT ĐĂNG NHẬP GMAIL -->
+            <!-- NÚT ĐĂNG NHẬP (Google OAuth / Gmail OTP) -->
             <button id="btn-google-login"
               class="w-full flex items-center justify-center gap-2.5 px-3 py-2.5 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder bg-white dark:bg-[#20201D] hover:bg-claudeSidebar dark:hover:bg-[#252522] text-xs font-semibold text-claudeText dark:text-claudeDarkText transition-all shadow-sm cursor-pointer">
               <i class="fa-regular fa-envelope text-[#DA7756]"></i>
-              <span>Đăng nhập bằng Gmail</span>
+              <span>Đăng nhập</span>
             </button>
 
             <!-- Nếu đã đăng nhập: Nút Đăng xuất -->
@@ -710,8 +710,18 @@
         </div>
       </div>
 
-      <!-- BƯỚC 1: NHẬP EMAIL -->
+      <!-- BƯỚC 1: CHỌN CÁCH ĐĂNG NHẬP — GOOGLE hoặc EMAIL OTP -->
       <div id="email-login-step-email" class="space-y-3">
+        <button id="btn-google-signin"
+          class="w-full flex items-center justify-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder bg-white dark:bg-[#20201D] hover:bg-claudeSidebar dark:hover:bg-[#252522] text-xs font-semibold text-claudeText dark:text-claudeDarkText transition-all shadow-sm">
+          <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.1h6.5c-.1 1.1-.8 2.7-2.4 3.8l-.02.15 3.5 2.7.24.02c2.2-2 3.5-5 3.5-8.6z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.8-2.9c-1 .7-2.4 1.2-4.1 1.2-3.1 0-5.8-2.1-6.8-5l-.14.01-3.6 2.8-.05.13C3.4 21.3 7.4 24 12 24z"/><path fill="#FBBC05" d="M5.2 14.4c-.2-.7-.4-1.5-.4-2.4s.2-1.7.4-2.4l-.01-.16-3.7-2.9-.12.06C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.4l3.9-3z"/><path fill="#EA4335" d="M12 4.6c2.3 0 3.8 1 4.7 1.8l3.4-3.3C17.9 1.2 15.2 0 12 0 7.4 0 3.4 2.7 1.3 6.6l3.9 3c1-2.9 3.7-5 6.8-5z"/></svg>
+          <span>Tiếp tục với Google</span>
+        </button>
+        <div class="flex items-center gap-3">
+          <span class="flex-1 h-px bg-claudeBorder dark:bg-claudeDarkBorder"></span>
+          <span class="text-[10px] text-claudeMuted dark:text-claudeDarkMuted font-medium">hoặc bằng email</span>
+          <span class="flex-1 h-px bg-claudeBorder dark:bg-claudeDarkBorder"></span>
+        </div>
         <input type="email" id="input-login-email" placeholder="tenban@gmail.com" autocomplete="email"
           class="w-full text-sm px-3.5 py-2.5 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder bg-claudeSidebar dark:bg-claudeDarkSidebar text-claudeText dark:text-claudeDarkText outline-none focus:border-claudeCoral focus:ring-2 focus:ring-claudeCoral/10">
         <p id="email-login-error" class="hidden text-[11px] text-rose-500"></p>
@@ -745,6 +755,7 @@
     </div>
   </div>
 
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <!-- MODULES ARCHITECTURE -->
   <script src="js/config.js"></script>
   <script src="js/comparisonContext.js"></script>

@@ -171,7 +171,9 @@ router.post('/verify-otp', (req, res) => {
   res.json({
     success: true,
     user: {
-      id: 'gmail-' + email,
+      // Canonical id theo email — trùng với id phía client (sidebar.js canonicalUserId)
+      // để cùng email đăng nhập Google hay Gmail OTP đều về một tài khoản.
+      id: 'u-' + email,
       name: localPart ? localPart.charAt(0).toUpperCase() + localPart.slice(1) : 'Bạn',
       email,
       provider: 'gmail',

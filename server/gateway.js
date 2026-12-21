@@ -44,10 +44,12 @@ app.use('/data', express.static(DATA_DIR));
 const healthRoute  = require('./routes/health');   // Health Service
 const uploadRoute  = require('./routes/upload');   // Upload Service
 const analyzeRoute = require('./routes/analyze');  // AI Analysis Service
+const authRoute    = require('./routes/auth');     // Auth Service (Email OTP)
 
 app.use('/api/health',  healthRoute);
 app.use('/api/upload',  uploadRoute);
 app.use('/api/analyze', analyzeRoute);
+app.use('/api/auth',    authRoute);
 
 // Serve the SPA entry point for client-side routes.
 app.get(['/c/:sessionId', '/rules', '/settings/api', '/account'], (req, res) => {

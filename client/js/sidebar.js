@@ -7,9 +7,9 @@
  *   - Quản lý trạng thái User: mặc định là Guest.
  *   - Popover Menu:
  *       ├─ Đổi Theme 3 chế độ: Hệ thống / Sáng / Tối
- *       └─ Đăng nhập bằng Google / Đăng xuất
+ *       └─ Đăng nhập bằng Gmail (Email OTP) / Đăng xuất
  *   - Quản lý Lịch sử trò chuyện: Hiển thị cho cả Guest (lưu cục bộ IndexedDB)
- *     và người dùng đã đăng nhập Google.
+ *     và người dùng đã đăng nhập.
  *   - Kết nối StorageService (IndexedDB) để tải lại phiên cũ và chat tiếp.
  * =============================================================================
  */
@@ -153,13 +153,13 @@ const SidebarController = (() => {
   }
 
   // ---------------------------------------------------------------------------
-  // 4. QUẢN LÝ TRẠNG THÁI NGƯỜI DÙNG & ĐĂNG NHẬP GOOGLE
+  // 4. QUẢN LÝ TRẠNG THÁI NGƯỜI DÙNG & ĐĂNG NHẬP GMAIL (EMAIL OTP)
   // ---------------------------------------------------------------------------
   function renderUserState() {
     if (_currentUser) {
       // Đã đăng nhập
-      if (userNameEl) userNameEl.textContent = _currentUser.name || _currentUser.email || 'Người dùng Google';
-      if (userSubtitleEl) userSubtitleEl.textContent = _currentUser.email || 'Google Account';
+      if (userNameEl) userNameEl.textContent = _currentUser.name || _currentUser.email || 'Người dùng';
+      if (userSubtitleEl) userSubtitleEl.textContent = _currentUser.email || 'Tài khoản';
       if (userAvatar) {
         if (_currentUser.picture) {
           userAvatar.innerHTML = `<img src="${_currentUser.picture}" alt="Avatar" class="w-full h-full rounded-full object-cover">`;
@@ -169,7 +169,7 @@ const SidebarController = (() => {
         }
       }
 
-      // Ẩn nút đăng nhập Google, hiện nút Đăng xuất
+      // Ẩn nút đăng nhập, hiện nút Đăng xuất
       if (btnGoogleLogin) btnGoogleLogin.classList.add('hidden');
       if (btnLogout) btnLogout.classList.remove('hidden');
 
@@ -187,7 +187,7 @@ const SidebarController = (() => {
         userAvatar.innerHTML = '<i class="fa-regular fa-user text-xs"></i>';
       }
 
-      // Hiện duy nhất 1 nút Đăng nhập bằng Google chuẩn Claude, ẩn nút Đăng xuất
+      // Hiện nút Đăng nhập bằng Gmail, ẩn nút Đăng xuất
       if (btnGoogleLogin) btnGoogleLogin.classList.remove('hidden');
       if (btnLogout) btnLogout.classList.add('hidden');
 
@@ -197,85 +197,106 @@ const SidebarController = (() => {
     }
   }
 
-  let _tokenClient = null;
+  // ---------------------------------------------------------------------------
+  // 4. QUẢN LÝ TRẠNG THÁI NGƯỜI DÙNG & ĐĂNG NHẬP GMAIL (EMAIL OTP)
+  // ---------------------------------------------------------------------------
+  let _pendingEmail = '';
 
-  // Giải mã JWT Token từ Google Identity Services
-  function parseJwt(token) {
-    try {
-      const base64Url = token.split('.')[1];
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      const jsonPayload = decodeURIComponent(atob(base64).split('').map(c => {
-        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-      }).join(''));
-      return JSON.parse(jsonPayload);
-    } catch (e) {
-      console.warn("Lỗi parse JWT:", e);
-      return {};
-    }
+  // DOM refs cho modal đăng nhập (khai báo cùng cấp với các ref khác)
+  let emailLoginModal = null, emailStepEl = null, otpStepEl = null;
+  let loginEmailInput = null, loginOtpInput = null, otpTargetEl = null;
+  let btnSendOtp = null, btnVerifyOtp = null, btnResendOtp = null, btnCloseEmailLogin = null;
+  let emailLoginErrorEl = null, emailOtpErrorEl = null;
+
+  function openEmailLoginModal() {
+    closeUserPopover();
+    if (!emailLoginModal) return;
+    emailLoginModal.classList.remove('hidden');
+    emailStepEl?.classList.remove('hidden');
+    otpStepEl?.classList.add('hidden');
+    emailLoginErrorEl?.classList.add('hidden');
+    emailOtpErrorEl?.classList.add('hidden');
+    loginEmailInput?.focus();
   }
 
-  // Lấy thông tin người dùng từ Google UserInfo API qua Access Token
-  async function fetchGoogleUserInfo(accessToken) {
-    try {
-      const resp = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-        headers: { Authorization: `Bearer ${accessToken}` }
-      });
-      const userInfo = await resp.json();
-      if (userInfo && (userInfo.email || userInfo.sub)) {
-        await completeGoogleSignIn({
-          id: userInfo.sub || ('google-' + Date.now()),
-          name: userInfo.name || userInfo.given_name || 'Người dùng Google',
-          email: userInfo.email || 'user@gmail.com',
-          picture: userInfo.picture || null,
-          provider: 'google'
-        });
-      }
-    } catch (err) {
-      console.error('[Google OAuth] Lỗi fetch userinfo:', err);
-    }
+  function closeEmailLoginModal() {
+    emailLoginModal?.classList.add('hidden');
   }
 
-  // Khởi tạo Google Identity Services (GIS) & OAuth 2.0 Token Client
-  let _gisInitAttempts = 0;
-  function initGoogleIdentity() {
-    if (typeof google === 'undefined' || !google.accounts) {
-      _gisInitAttempts++;
-      if (_gisInitAttempts < 25) setTimeout(initGoogleIdentity, 400); // thử tối đa 10 giây
+  function _setStepError(el, msg) {
+    if (!el) return;
+    if (msg) { el.textContent = msg; el.classList.remove('hidden'); }
+    else { el.textContent = ''; el.classList.add('hidden'); }
+  }
+
+  async function _postAuth(endpoint, body) {
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(json.error || `HTTP ${resp.status}`);
+    return json;
+  }
+
+  async function handleSendOtp() {
+    const email = (loginEmailInput?.value || '').trim().toLowerCase();
+    _setStepError(emailLoginErrorEl, '');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      _setStepError(emailLoginErrorEl, 'Nhập địa chỉ Gmail hợp lệ (vd: tenban@gmail.com)');
       return;
     }
+    const originalHtml = btnSendOtp?.innerHTML;
+    if (btnSendOtp) { btnSendOtp.disabled = true; btnSendOtp.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-[10px]"></i><span>Đang gửi mã...</span>'; }
+    try {
+      const json = await _postAuth('/api/auth/send-otp', { email });
+      _pendingEmail = email;
+      if (otpTargetEl) otpTargetEl.textContent = email;
+      emailStepEl?.classList.add('hidden');
+      otpStepEl?.classList.remove('hidden');
+      if (loginOtpInput) { loginOtpInput.value = ''; loginOtpInput.focus(); }
+      // Dev mode: server echo mã khi chạy local chưa cấu hình Gmail
+      if (json.devCode) console.info('[Auth DEV] Mã OTP:', json.devCode);
+    } catch (err) {
+      _setStepError(emailLoginErrorEl, err.message || 'Không gửi được mã, thử lại sau');
+    } finally {
+      if (btnSendOtp) { btnSendOtp.disabled = false; btnSendOtp.innerHTML = originalHtml || '<span>Lấy mã đăng nhập</span><i class="fa-solid fa-paper-plane text-[10px]"></i>'; }
+    }
+  }
 
-    const clientId = (window.AdvConfig && AdvConfig.getGoogleClientId)
-      ? AdvConfig.getGoogleClientId()
-      : "748430716195-hk1kn197r5cdm18vs0vafsmv24532mrg.apps.googleusercontent.com";
+  async function handleVerifyOtp() {
+    const code = (loginOtpInput?.value || '').trim();
+    _setStepError(emailOtpErrorEl, '');
+    if (!/^\d{6}$/.test(code)) {
+      _setStepError(emailOtpErrorEl, 'Mã gồm đúng 6 chữ số');
+      return;
+    }
+    const originalHtml = btnVerifyOtp?.innerHTML;
+    if (btnVerifyOtp) { btnVerifyOtp.disabled = true; btnVerifyOtp.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-[10px]"></i>'; }
+    try {
+      const json = await _postAuth('/api/auth/verify-otp', { email: _pendingEmail, code });
+      closeEmailLoginModal();
+      await completeSignIn(json.user);
+    } catch (err) {
+      _setStepError(emailOtpErrorEl, err.message || 'Xác thực thất bại');
+      if (btnVerifyOtp) { btnVerifyOtp.disabled = false; btnVerifyOtp.innerHTML = originalHtml || 'Đăng nhập'; }
+    }
+  }
 
-    if (google.accounts.oauth2) {
-      try {
-        _tokenClient = google.accounts.oauth2.initTokenClient({
-          client_id: clientId,
-          scope: 'https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email',
-          callback: async (tokenResponse) => {
-            if (tokenResponse && tokenResponse.access_token) {
-              await fetchGoogleUserInfo(tokenResponse.access_token);
-            } else if (tokenResponse && tokenResponse.error) {
-              console.error('[Google OAuth] Token error:', tokenResponse.error);
-              _showLoginError('Đăng nhập thất bại: ' + tokenResponse.error);
-            }
-          },
-          error_callback: (err) => {
-            console.error('[Google OAuth] GIS error:', err);
-            if (err && err.type === 'popup_blocked_by_browser') {
-              _fallbackToRedirect();
-            } else if (err && (err.type === 'popup_failed_to_open' || err.type === 'unknown')) {
-              _fallbackToRedirect();
-            } else {
-              _showLoginError('Popup bị chặn. Đang chuyển hướng…');
-              setTimeout(_fallbackToRedirect, 800);
-            }
-          }
-        });
-      } catch (err) {
-        console.warn('[Google OAuth Token Client]', err);
-      }
+  async function handleResendOtp() {
+    if (!_pendingEmail) return;
+    _setStepError(emailOtpErrorEl, '');
+    const originalHtml = btnResendOtp?.innerHTML;
+    if (btnResendOtp) { btnResendOtp.disabled = true; btnResendOtp.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-[10px]"></i>'; }
+    try {
+      const json = await _postAuth('/api/auth/send-otp', { email: _pendingEmail });
+      if (loginOtpInput) { loginOtpInput.value = ''; loginOtpInput.focus(); }
+      if (json.devCode) console.info('[Auth DEV] Mã OTP mới:', json.devCode);
+    } catch (err) {
+      _setStepError(emailOtpErrorEl, err.message || 'Gửi lại mã thất bại');
+    } finally {
+      if (btnResendOtp) { btnResendOtp.disabled = false; btnResendOtp.innerHTML = originalHtml || 'Gửi lại mã'; }
     }
   }
 
@@ -288,92 +309,15 @@ const SidebarController = (() => {
     setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 400); }, 4000);
   }
 
-  // Fallback: chuyển hướng thẳng sang Google OAuth (không dùng popup)
-  function _fallbackToRedirect() {
-    const clientId = (window.AdvConfig && AdvConfig.getGoogleClientId)
-      ? AdvConfig.getGoogleClientId()
-      : "748430716195-hk1kn197r5cdm18vs0vafsmv24532mrg.apps.googleusercontent.com";
-    const redirectUri = window.location.origin + '/';
-    const params = new URLSearchParams({
-      client_id: clientId,
-      redirect_uri: redirectUri,
-      response_type: 'token',
-      scope: 'openid profile email',
-      prompt: 'select_account'
-    });
-    window.location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + params.toString();
-  }
-
-  // Kiểm tra token từ URL hash (khi Google OAuth chuyển hướng về)
-  function checkGoogleRedirectToken() {
-    try {
-      const hash = window.location.hash;
-      if (hash && hash.includes('access_token=')) {
-        const params = new URLSearchParams(hash.substring(1));
-        const token = params.get('access_token');
-        if (token) {
-          // Xóa hash trên URL để giữ thanh địa chỉ sạch đẹp
-          history.replaceState(null, null, window.location.pathname + window.location.search);
-          fetchGoogleUserInfo(token);
-        }
-      }
-    } catch (e) { }
-  }
-
-  // Đăng nhập bằng Google (hỗ trợ cả Desktop và Mobile)
-  function handleGoogleLogin() {
-    closeUserPopover();
-
-    // 1. Dùng GIS Token Client nếu đã khởi tạo thành công
-    if (_tokenClient) {
-      try {
-        _tokenClient.requestAccessToken({ prompt: 'select_account' });
-        return;
-      } catch (e) {
-        console.warn('[Google OAuth] requestAccessToken thất bại, fallback redirect:', e);
-        _fallbackToRedirect();
-        return;
-      }
-    }
-
-    // 2. GIS chưa khởi tạo xong → thử lại một lần inline
-    if (typeof google !== 'undefined' && google.accounts && google.accounts.oauth2) {
-      try {
-        const clientId = (window.AdvConfig && AdvConfig.getGoogleClientId)
-          ? AdvConfig.getGoogleClientId()
-          : "748430716195-hk1kn197r5cdm18vs0vafsmv24532mrg.apps.googleusercontent.com";
-        _tokenClient = google.accounts.oauth2.initTokenClient({
-          client_id: clientId,
-          scope: 'https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email',
-          callback: async (tokenResponse) => {
-            if (tokenResponse && tokenResponse.access_token) {
-              await fetchGoogleUserInfo(tokenResponse.access_token);
-            } else if (tokenResponse && tokenResponse.error) {
-              _showLoginError('Đăng nhập thất bại: ' + tokenResponse.error);
-            }
-          },
-          error_callback: () => _fallbackToRedirect()
-        });
-        _tokenClient.requestAccessToken({ prompt: 'select_account' });
-        return;
-      } catch (err) {
-        console.warn('[Google OAuth] Inline init thất bại, fallback redirect:', err);
-      }
-    }
-
-    // 3. Dự phòng cuối: redirect thẳng
-    _fallbackToRedirect();
-  }
-
-  // Hoàn tất xác thực Google (nhận payload từ Google OAuth hoặc mô phỏng)
-  async function completeGoogleSignIn(userProfile) {
+  // Hoàn tất đăng nhập (nhận user profile từ /api/auth/verify-otp)
+  async function completeSignIn(userProfile) {
     _currentUser = {
-      id: userProfile.id || ('google-' + Date.now()),
-      name: userProfile.name || 'Người dùng Google',
-      email: userProfile.email || 'user@gmail.com',
+      id: userProfile.id || ('user-' + Date.now()),
+      name: userProfile.name || userProfile.email || 'Bạn',
+      email: userProfile.email || '',
       picture: userProfile.picture || null,
-      provider: 'google',
-      signedInAt: Date.now()
+      provider: userProfile.provider || 'gmail',
+      signedInAt: userProfile.signedInAt || Date.now()
     };
 
     if (window.StorageService) {
@@ -644,14 +588,25 @@ const SidebarController = (() => {
     btnCancelLogout = document.getElementById('btn-cancel-logout');
     btnConfirmLogout = document.getElementById('btn-confirm-logout');
 
+    // DOM refs modal đăng nhập Gmail (OTP)
+    emailLoginModal = document.getElementById('email-login-modal');
+    emailStepEl = document.getElementById('email-login-step-email');
+    otpStepEl = document.getElementById('email-login-step-otp');
+    loginEmailInput = document.getElementById('input-login-email');
+    loginOtpInput = document.getElementById('input-login-otp');
+    otpTargetEl = document.getElementById('email-login-target');
+    btnSendOtp = document.getElementById('btn-send-otp');
+    btnVerifyOtp = document.getElementById('btn-verify-otp');
+    btnResendOtp = document.getElementById('btn-resend-otp');
+    btnCloseEmailLogin = document.getElementById('btn-close-email-login');
+    emailLoginErrorEl = document.getElementById('email-login-error');
+    emailOtpErrorEl = document.getElementById('email-otp-error');
+
     themeBtns = {
       system: document.getElementById('theme-btn-system'),
       light: document.getElementById('theme-btn-light'),
       dark: document.getElementById('theme-btn-dark')
     };
-
-    // Kiểm tra token nếu chuyển hướng về từ Google OAuth
-    checkGoogleRedirectToken();
 
     // Áp dụng Theme đã lưu
     applyTheme(_currentThemeMode);
@@ -701,8 +656,21 @@ const SidebarController = (() => {
       window.AppRouter.navigate('/settings/api');
     });
 
-    // Sự kiện Đăng nhập Google
-    btnGoogleLogin?.addEventListener('click', handleGoogleLogin);
+    // Sự kiện Đăng nhập Gmail (Email OTP)
+    btnGoogleLogin?.addEventListener('click', openEmailLoginModal);
+    btnSendOtp?.addEventListener('click', handleSendOtp);
+    btnVerifyOtp?.addEventListener('click', handleVerifyOtp);
+    btnResendOtp?.addEventListener('click', handleResendOtp);
+    btnCloseEmailLogin?.addEventListener('click', closeEmailLoginModal);
+    emailLoginModal?.addEventListener('click', (e) => {
+      if (e.target === emailLoginModal) closeEmailLoginModal();
+    });
+    loginOtpInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleVerifyOtp();
+    });
+    loginEmailInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleSendOtp();
+    });
     btnLogout?.addEventListener('click', openLogoutConfirm);
     btnCancelLogout?.addEventListener('click', closeLogoutConfirm);
     btnConfirmLogout?.addEventListener('click', handleLogout);
@@ -713,10 +681,10 @@ const SidebarController = (() => {
       if (e.key === 'Escape' && logoutConfirmModal && !logoutConfirmModal.classList.contains('hidden')) {
         closeLogoutConfirm();
       }
+      if (e.key === 'Escape' && emailLoginModal && !emailLoginModal.classList.contains('hidden')) {
+        closeEmailLoginModal();
+      }
     });
-
-    // Kích hoạt Google Identity Services (Google OAuth 2.0 Token Client)
-    initGoogleIdentity();
   }
 
   return {
@@ -726,7 +694,7 @@ const SidebarController = (() => {
     closeSidebar,
     addSession,
     updateSessionData,
-    completeGoogleSignIn,
+    completeSignIn,
     getCurrentUser: () => _currentUser
   };
 })();

@@ -571,25 +571,9 @@ const UIController = {
       container.appendChild(footerDiv);
     }
 
-    if (actionButtons && actionButtons.length > 0) {
-      const actionsDiv = document.createElement('div');
-      actionsDiv.className = 'flex flex-wrap gap-2 pt-2.5 border-t border-slate-100 dark:border-borderDark mt-3 fade-in-text';
-      actionButtons.forEach(btn => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'text-xs font-medium px-3 py-1.5 rounded-full bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all shadow-sm flex items-center gap-1.5';
-        button.innerHTML = `<span>${this.escapeHtml(btn.text)}</span><i class="fa-solid fa-chevron-right text-[9px] opacity-40"></i>`;
-        const actionKey = btn.action || btn.text;
-        button.addEventListener('click', () => {
-          if (window.AppController && window.AppController.triggerQuickAction) {
-            window.AppController.triggerQuickAction(actionKey);
-          }
-        });
-        actionsDiv.appendChild(button);
-      });
-      container.appendChild(actionsDiv);
-      this.scrollToBottom();
-    }
+    // Quick-action suggestion chips đã bị loại bỏ theo yêu cầu UX:
+    // hội thoại chỉ gồm text + thẻ dữ liệu, không nút gợi ý sau mỗi phản hồi.
+    void actionButtons;
 
     this.isAiTyping = false;
   },

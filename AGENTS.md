@@ -14,6 +14,12 @@
 - `.env*` files and `credentials/` are gitignored — never commit secrets.
 - `uploads/` is gitignored (runtime user uploads, not source).
 
+## Environment variables
+
+- `GEMINI_API_KEY` — bắt buộc cho `/api/analyze` (server-side fallback khi client không gửi key).
+- `GMAIL_USER` + `GMAIL_APP_PASSWORD` — tùy chọn, cho tính năng đăng nhập Gmail OTP (`/api/auth/send-otp`, `/api/auth/verify-otp`). App Password lấy tại https://myaccount.google.com/apppasswords (cần bật 2FA). Không cấu hình → local chạy DEV MODE echo mã về client; trên Vercel bắt buộc cấu hình mới gửi được mail.
+- OTP store là in-memory Map (đủ cho quy mô demo; serverless multi-instance không share state).
+
 ## Knowledge base pipeline (ngoài app code)
 
 - Single source of truth: `data/design_rules.json` (schema `advision-rulebook/v2`, ~34 quy chuẩn nhiều tầng).

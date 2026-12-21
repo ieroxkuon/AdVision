@@ -35,6 +35,7 @@ function loadClientModules() {
   const baseDir = path.resolve(__dirname, '..');
   const files = [
     'client/js/config.js',
+    'client/js/designRulesData.js',
     'client/js/rulesService.js',
     'client/js/personaPrompt.js',
     'client/js/scoringService.js'

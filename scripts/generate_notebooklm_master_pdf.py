@@ -5,9 +5,9 @@
 ADVISION AI - BIÊN DỊCH SỔ TAY TRI THỨC MASTER PDF CHO GOOGLE NOTEBOOKLM
 =============================================================================
 Chức năng:
-- Đọc 22 quy chuẩn thẩm định thị giác từ data/design_rules.json
-- Tích hợp danh mục 16 tài liệu nghiên cứu chuyên ngành từ trainingdocs/
-- Xuất bản tài liệu PDF chuyên nghiệp: docs/SO_TAY_QUY_CHUAN_THIET_KE_MASTER.pdf
+- Đọc bộ quy chuẩn thẩm định thị giác schema v2 từ data/design_rules.json
+- Tích hợp danh mục 16 tài liệu nghiên cứu chuyên ngành từ <TN>/trainingdocs/
+- Xuất bản tài liệu PDF chuyên nghiệp: <TN>/docs/SO_TAY_QUY_CHUAN_THIET_KE_MASTER.pdf
   sử dụng ReportLab với font Times New Roman tiếng Việt, bảng biểu và bố cục chuẩn.
 - Tối ưu hóa 100% định dạng Text-based để đưa lên Google Drive và nạp vào NotebookLM.
 =============================================================================
@@ -43,8 +43,9 @@ logger = logging.getLogger("NotebookLMPdfCompiler")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
-DOCS_DIR = BASE_DIR / "docs"
-TRAINING_DIR = BASE_DIR / "trainingdocs"
+# Tai lieu nghien cuu/artifact nam NGOAI repo app: <TN>/docs va <TN>/trainingdocs
+DOCS_DIR = BASE_DIR.parent / "docs"
+TRAINING_DIR = BASE_DIR.parent / "trainingdocs"
 
 RULES_JSON_PATH = DATA_DIR / "design_rules.json"
 OUTPUT_PDF_PATH = DOCS_DIR / "SO_TAY_QUY_CHUAN_THIET_KE_MASTER.pdf"
@@ -231,9 +232,9 @@ def compile_pdf():
     story.append(PageBreak())
 
     # =========================================================================
-    # TRANG 3+: BẢNG TỔNG HỢP 22 QUY CHUẨN THẨM ĐỊNH THỊ GIÁC
+    # TRANG 3+: BẢNG TỔNG HỢP QUY CHUẨN THẨM ĐỊNH THỊ GIÁC
     # =========================================================================
-    story.append(Paragraph("3. BẢNG TỔNG HỢP 22 QUY CHUẨN THẨM ĐỊNH THỊ GIÁC", style_h1))
+    story.append(Paragraph(f"3. BẢNG TỔNG HỢP {len(rules)} QUY CHUẨN THẨM ĐỊNH THỊ GIÁC", style_h1))
     story.append(Paragraph("Mỗi quy chuẩn có mã định danh, tiêu đề, ngưỡng định lượng và mức độ ảnh hưởng đến hiệu quả chuyển đổi:", style_body))
 
     summary_table_data = [
@@ -247,8 +248,9 @@ def compile_pdf():
     ]
 
     for idx, r in enumerate(rules, 1):
-        sev_color = "#dc2626" if r.get("severity") == "critical" else "#d97706"
-        sev_text = f"<font color='{sev_color}'><b>{r.get('severity', 'moderate').upper()}</b></font>"
+        sev = r.get("severity", "moderate")
+        sev_color = {"critical": "#dc2626", "suggestion": "#64748b"}.get(sev, "#d97706")
+        sev_text = f"<font color='{sev_color}'><b>{sev.upper()}</b></font>"
         summary_table_data.append([
             Paragraph(f"{idx:02d}", style_table_cell_center),
             Paragraph(f"<b>{r['rule_id']}</b>", style_table_cell),
@@ -279,7 +281,8 @@ def compile_pdf():
         ("color_contrast", "4.2. Khoa Học Màu Sắc & Tương Phản (Color & Contrast)"),
         ("typography", "4.3. Nghệ Thuật Chữ & Phân Cấp Nội Dung (Typography & Hierarchy)"),
         ("cta_optimization", "4.4. Tối Ưu Điểm Chốt Hành Động (CTA Optimization)"),
-        ("branding", "4.5. Nhận Diện Thương Hiệu & Khoảng Thở (Branding & Negative Space)")
+        ("branding", "4.5. Nhận Diện Thương Hiệu & Khoảng Thở (Branding & Negative Space)"),
+        ("visual_assets", "4.6. Hình Ảnh & Đồ Họa Sản Phẩm (Visual Assets & Imagery)")
     ]
 
     rule_num = 1
@@ -291,10 +294,40 @@ def compile_pdf():
         story.append(Paragraph(cat_title, style_h2))
 
         for r in cat_rules:
+            sev = r.get("severity", "moderate")
+            sev_label = {"critical": "NGHIÊM TRỌNG", "suggestion": "GỢI Ý", "moderate": "TRUNG BÌNH"}.get(sev, sev.upper())
+            metric = r.get("metric") or {}
+
             rule_block = []
-            rule_block.append(Paragraph(f"<b>Quy chuẩn #{rule_num:02d}: {r['title']}</b> (Mã: <i>{r['rule_id']}</i>)", style_body_bold))
+            rule_block.append(Paragraph(f"<b>Quy chuẩn #{rule_num:02d}: {r['title']}</b> (Mã: <i>{r['rule_id']}</i> — Mức độ: <b>{sev_label}</b>)", style_body_bold))
+            if r.get("principle"):
+                rule_block.append(Paragraph(f"• <b>Nguyên lý cốt lõi:</b> <i>{r['principle']}</i>", style_callout))
             rule_block.append(Paragraph(f"• <b>Ngưỡng định lượng bắt buộc:</b> {r['threshold']}", style_body))
-            rule_block.append(Paragraph(f"• <b>Nguyên lý khoa học:</b> {r['description']}", style_body))
+            if metric.get("spec"):
+                rule_block.append(Paragraph(f"• <b>Đặc tả đo lường:</b> {metric['spec']} ({metric.get('unit', '')})", style_body))
+            rule_block.append(Paragraph(f"• <b>Giải thích nguyên lý:</b> {r['description']}", style_body))
+
+            checklist = r.get("checklist") or []
+            if checklist:
+                items = "<br/>".join(f"&nbsp;&nbsp;- {c}" for c in checklist)
+                rule_block.append(Paragraph(f"• <b>Checklist đạt chuẩn:</b><br/>{items}", style_body))
+
+            anti = r.get("anti_patterns") or []
+            if anti:
+                items = "<br/>".join(f"&nbsp;&nbsp;- {a}" for a in anti)
+                rule_block.append(Paragraph(f"• <b>Anti-pattern cần tránh:</b><br/>{items}", style_body))
+
+            for ex in (r.get("examples") or [])[:1]:
+                rule_block.append(Paragraph(
+                    f"• <b>Ví dụ ({ex.get('context', '')}):</b> ✓ {ex.get('good', '')} &nbsp;|&nbsp; ✗ {ex.get('bad', '')}",
+                    style_body))
+
+            audit_hints = r.get("audit_hints") or {}
+            if audit_hints.get("local_audit_check_ids"):
+                rule_block.append(Paragraph(
+                    f"• <b>Audit hint (local checks):</b> {', '.join(audit_hints['local_audit_check_ids'])}", style_callout))
+
+            rule_block.append(Paragraph(f"• <b>Cách khắc phục:</b> {r.get('remediation', '')}", style_body))
             rule_block.append(Paragraph(f"• <b>Tác động tới tỷ lệ chuyển đổi:</b> {r.get('impact', 'Tối ưu hóa khả năng truyền đạt thông điệp và dẫn dắt ánh nhìn.')}", style_body))
             rule_block.append(Paragraph(f"• <b>Tài liệu trích dẫn:</b> <i>{r['source_book']}</i> — {r['source_location']}", style_callout))
             rule_block.append(Spacer(1, 0.25 * cm))

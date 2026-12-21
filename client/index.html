@@ -555,7 +555,7 @@
               class="flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-claudeSidebar dark:hover:bg-[#252522] transition-colors">
               <i class="fa-solid fa-file-pdf text-rose-500 mt-0.5 text-sm shrink-0"></i>
               <span>
-                <span class="block text-xs font-semibold text-claudeText dark:text-claudeDarkText">Sổ tay 22 quy chuẩn</span>
+                <span class="block text-xs font-semibold text-claudeText dark:text-claudeDarkText">Sổ tay quy chuẩn thẩm định</span>
                 <span class="block text-[10px] text-claudeMuted dark:text-claudeDarkMuted">Bản PDF chưng cất trên Google Drive</span>
               </span>
               <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-claudeMuted ml-auto mt-1 shrink-0"></i>
@@ -646,7 +646,7 @@
     </div><!-- end main content area -->
   </div><!-- end layout wrapper -->
 
-  <!-- MODAL 22 QUY CHUẨN THIẾT KẾ -->
+  <!-- MODAL BỘ QUY CHUẨN THIẾT KẾ (số lượng động theo knowledge base) -->
   <div id="docs-modal" class="hidden fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white dark:bg-[#20201D] rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl border border-claudeBorder dark:border-claudeDarkBorder max-h-[85vh] flex flex-col">
       <div class="flex items-center justify-between border-b border-claudeBorder dark:border-claudeDarkBorder pb-3 shrink-0">
@@ -655,8 +655,8 @@
             <i class="fa-solid fa-book-bookmark"></i>
           </div>
           <div>
-            <h3 class="text-sm font-bold text-claudeText dark:text-claudeDarkText">22 Quy Chuẩn Thẩm Định Thị Giác</h3>
-            <p class="text-xs text-claudeMuted dark:text-claudeDarkMuted">Trích xuất từ 16 tài liệu nghiên cứu đồ họa & marketing</p>
+            <h3 class="text-sm font-bold text-claudeText dark:text-claudeDarkText"><span id="docs-rules-total">Bộ</span> Quy Chuẩn Thẩm Định Thị Giác</h3>
+            <p class="text-xs text-claudeMuted dark:text-claudeDarkMuted">Trích xuất từ 16 tài liệu nghiên cứu đồ họa & marketing — schema nhiều tầng</p>
           </div>
         </div>
         <button id="btn-close-docs-modal" class="text-claudeMuted hover:text-claudeText dark:hover:text-claudeDarkText text-base p-1"><i class="fa-solid fa-xmark"></i></button>
@@ -665,7 +665,7 @@
       <div id="docs-rules-list" class="overflow-y-auto chat-scroll flex-1 pr-1 space-y-2.5 text-xs"></div>
 
       <div class="flex justify-between items-center pt-3 border-t border-claudeBorder dark:border-claudeDarkBorder shrink-0">
-        <span class="text-[11px] text-claudeMuted">22 quy chuẩn chưng cất từ 16 tài liệu nghiên cứu
+        <span class="text-[11px] text-claudeMuted"><span id="docs-rules-count">—</span> quy chuẩn chưng cất từ 16 tài liệu nghiên cứu
           · <a href="https://drive.google.com/file/d/1gxe-g7BQn0jmhXluhbIQlJu5hVAzFIyt/view" target="_blank" rel="noopener noreferrer" class="text-claudeCoral font-medium hover:underline">Bản PDF trên Drive ↗</a>
         </span>
         <button id="btn-done-docs-modal" class="px-4 py-2 rounded-xl bg-claudeCoral hover:bg-claudeCoralHover text-white font-medium text-xs shadow-sm transition-all">Đã hiểu</button>
@@ -713,11 +713,14 @@
   <script src="js/config.js"></script>
   <script src="js/comparisonContext.js"></script>
   <script src="js/storageService.js"></script>
+  <script src="js/designRulesData.js"></script>
   <script src="js/rulesService.js"></script>
   <script src="js/imageFeatureExtractor.js"></script>
+  <script src="js/localAuditEngine.js"></script>
   <script src="js/personaPrompt.js"></script>
   <script src="js/scoringService.js"></script>
   <script src="js/redesignGenerator.js"></script>
+  <script src="js/reportExporter.js"></script>
   <script src="js/apiService.js"></script>
   <script src="js/router.js"></script>
   <script src="js/uiController.js"></script>

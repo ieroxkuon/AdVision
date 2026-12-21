@@ -28,7 +28,8 @@ logging.basicConfig(
 logger = logging.getLogger("SourcePdfMerger")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-TRAINING_DIR = BASE_DIR / "trainingdocs"
+# Tai lieu nguon nam NGOAI repo app: <TN>/trainingdocs (xem AGENTS.md/README)
+TRAINING_DIR = BASE_DIR.parent / "trainingdocs"
 OUTPUT_MERGED_PDF = TRAINING_DIR / "TAI_LIEU_NGHIEN_CUU_HOP_NHAT_16_PDF.pdf"
 COVER_TEMP_PDF = TRAINING_DIR / "_cover_temp.pdf"
 

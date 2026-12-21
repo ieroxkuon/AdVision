@@ -190,7 +190,7 @@ const ScoringService = {
   </div>
   <div class="adv-score-rows">${rows}</div>
   <div class="adv-score-footer">
-    <span>AdVision Rubric v1 · Chấm điểm định lượng theo 22 quy chuẩn thiết kế</span>
+    <span>AdVision Rubric v1 · Chấm điểm định lượng theo bộ quy chuẩn thiết kế</span>
   </div>
 </div>`;
   }

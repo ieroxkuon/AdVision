@@ -33,8 +33,9 @@ logger = logging.getLogger("GoogleDriveSync")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CREDENTIALS_DIR = BASE_DIR / "credentials"
-DOCS_DIR = BASE_DIR / "docs"
-TRAINING_DIR = BASE_DIR / "trainingdocs"
+# Tai lieu/artifact nghien cuu nam NGOAI repo app: <TN>/docs va <TN>/trainingdocs
+DOCS_DIR = BASE_DIR.parent / "docs"
+TRAINING_DIR = BASE_DIR.parent / "trainingdocs"
 
 MASTER_NOTEBOOKLM_PDF = DOCS_DIR / "SO_TAY_QUY_CHUAN_THIET_KE_MASTER.pdf"
 MERGED_SOURCE_PDF = TRAINING_DIR / "TAI_LIEU_NGHIEN_CUU_HOP_NHAT_16_PDF.pdf"

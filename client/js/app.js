@@ -497,17 +497,27 @@ const AppController = {
 
   // Helper tổng hợp Vision System Prompt kèm Agent Planner & Dynamic RAG
   _buildVisionSystemPromptWithRag(callName, features = null, userQuery = '') {
+    const auditFeatures = features || (this.state.activeImageData ? this.state.activeImageData.features : null);
     let ragContext = '';
     if (window.RulesService && typeof window.RulesService.buildRagContext === 'function') {
       ragContext = window.RulesService.buildRagContext({
-        features: features || (this.state.activeImageData ? this.state.activeImageData.features : null),
+        features: auditFeatures,
         userQuery,
         platform: this.state.userPlatform,
         campaignGoal: this.state.campaignGoal
       });
     }
+    let auditContext = '';
+    if (window.LocalAuditEngine && typeof window.LocalAuditEngine.formatAuditContext === 'function') {
+      auditContext = window.LocalAuditEngine.formatAuditContext(auditFeatures, {
+        platform: this.state.userPlatform,
+        campaignGoal: this.state.campaignGoal,
+        userQuery
+      });
+    }
+    const combinedContext = [ragContext, auditContext].filter(Boolean).join('\n\n');
     return PersonaPrompt.getVisionSystemPrompt(
-      callName, this.state.userIndustry, this.state.userPlatform, this.state.campaignGoal, ragContext
+      callName, this.state.userIndustry, this.state.userPlatform, this.state.campaignGoal, combinedContext
     );
   },
 
@@ -744,14 +754,27 @@ const AppController = {
 
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
     UIController.appendUserMessage("📊 Chấm điểm định lượng theo Rubric 6 tiêu chí", []);
-    UIController.showTypingIndicator("Đang đối chiếu 22 quy chuẩn và chấm điểm 6 tiêu chí...");
+    const rulebookSize = (window.RulesService && window.RulesService.rules) ? window.RulesService.rules.length : '';
+    UIController.showTypingIndicator(`Đang đối chiếu ${rulebookSize} quy chuẩn và chấm điểm 6 tiêu chí...`);
 
     const featureSummary = (window.ImageFeatureExtractor && img.features)
       ? window.ImageFeatureExtractor.formatFeatureSummary(img.features)
       : "";
 
+    // Audit cục bộ deterministic: biến telemetry thành checklist vi phạm/đạt + local score
+    let auditContext = '';
+    if (window.LocalAuditEngine && img.features) {
+      const audit = window.LocalAuditEngine.audit(img.features, {
+        platform: this.state.userPlatform,
+        campaignGoal: this.state.campaignGoal,
+        userQuery: 'chấm điểm rubric 6 tiêu chí'
+      });
+      img.localAudit = audit;
+      auditContext = window.LocalAuditEngine.formatAuditSummary(audit);
+    }
+
     const scoringPrompt = PersonaPrompt.buildScoringPrompt(
-      featureSummary,
+      [featureSummary, auditContext].filter(Boolean).join('\n\n'),
       this.state.userPlatform,
       this.state.userIndustry
     );
@@ -972,6 +995,7 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
     UIController.hideTypingIndicator();
     this.state.conversationHistory.push({ role: 'user', text: "Xuất báo cáo thẩm định" });
     this.state.conversationHistory.push({ role: 'model', text: apiResponse });
+    this.state.lastReportText = apiResponse;
 
     const lines = apiResponse.split('\n')
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
@@ -991,9 +1015,9 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
             <div class="text-[11px] text-claudeMuted dark:text-claudeDarkMuted">Sẵn sàng xuất file PDF hoặc in lưu trữ</div>
           </div>
         </div>
-        <button onclick="window.print()" class="px-3.5 py-1.5 rounded-xl bg-claudeCoral hover:bg-claudeCoralHover text-white text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5 shrink-0 cursor-pointer">
-          <i class="fa-solid fa-print"></i>
-          <span>In / Lưu PDF</span>
+        <button onclick="window.AppController.downloadAuditReport()" class="px-3.5 py-1.5 rounded-xl bg-claudeCoral hover:bg-claudeCoralHover text-white text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5 shrink-0 cursor-pointer">
+          <i class="fa-solid fa-file-arrow-down"></i>
+          <span>Tải báo cáo HTML</span>
         </button>
       </div>
     `;
@@ -1072,6 +1096,49 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         `Mình đã chạy xong bước chỉnh ảnh cục bộ ở trên (WCAG: ${optResult.delta.wcagBefore.toFixed(1)}:1 sang ${optResult.delta.wcagAfter.toFixed(1)}:1). Bạn có thể bấm "Tải bản tối ưu" để lưu về nhé!`
       ]);
     }
+  },
+
+  // ===========================================================================
+  // XUẤT BÁO CÁO KIỂM ĐỊNH HTML ĐỘC LẬP (REPORT EXPORTER)
+  // ===========================================================================
+  async downloadAuditReport() {
+    if (!window.ReportExporter) {
+      await UIController.streamLines(['Mô-đun ReportExporter chưa sẵn sàng. Bạn tải lại trang rồi thử lại nhé.']);
+      return;
+    }
+
+    const images = (this.state.sessionImages && this.state.sessionImages.length > 1)
+      ? this.state.sessionImages
+      : (this.state.activeImageData ? [this.state.activeImageData] : []);
+
+    if (!images.length) {
+      await UIController.streamLines(['Bạn hãy gửi ít nhất một ảnh quảng cáo trước khi xuất báo cáo kiểm định nhé.']);
+      return;
+    }
+
+    const context = {
+      userName: this.state.userName,
+      userIndustry: this.state.userIndustry,
+      userPlatform: this.state.userPlatform,
+      campaignGoal: this.state.campaignGoal
+    };
+
+    const result = window.ReportExporter.downloadReport({
+      images,
+      context,
+      scoreData: images[0] && images[0].scoreData ? images[0].scoreData : null,
+      criteria: window.ScoringService ? window.ScoringService.CRITERIA : {},
+      reportText: this.state.lastReportText || '',
+      auditEngine: window.LocalAuditEngine || null
+    });
+
+    const toast = document.createElement('div');
+    toast.className = 'fixed top-6 left-1/2 -translate-x-1/2 bg-[#181816] text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl z-[9999] border border-[#2C2B27] flex items-center gap-2';
+    toast.innerHTML = result && result.ok
+      ? '<i class="fa-solid fa-file-arrow-down text-emerald-400"></i> Đã tải báo cáo kiểm định HTML về máy.'
+      : '<i class="fa-solid fa-triangle-exclamation text-amber-400"></i> Không thể tạo báo cáo trên trình duyệt này.';
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 2600);
   },
 
   // ===========================================================================
@@ -1234,6 +1301,21 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
           const telemetryHtml = window.ImageFeatureExtractor.renderTelemetryBadge(currentImg.features);
           if (telemetryHtml && UIController.appendRawHtml) {
             UIController.appendRawHtml(telemetryHtml);
+          }
+        }
+
+        // HIỂN THỊ THẺ AUDIT CỤC BỘ DETERMINISTIC (LOCAL AUDIT ENGINE)
+        // Map telemetry -> checklist vi phạm/đạt theo bộ quy chuẩn thiết kế + Local Readiness Score
+        if (window.LocalAuditEngine && currentImg.features) {
+          const audit = window.LocalAuditEngine.audit(currentImg.features, {
+            platform: this.state.userPlatform,
+            campaignGoal: this.state.campaignGoal,
+            userQuery: text
+          });
+          currentImg.localAudit = audit;
+          const auditHtml = window.LocalAuditEngine.renderAuditCard(audit);
+          if (auditHtml && UIController.appendRawHtml) {
+            UIController.appendRawHtml(auditHtml);
           }
         }
 

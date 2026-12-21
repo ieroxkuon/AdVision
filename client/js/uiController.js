@@ -664,7 +664,12 @@ const UIController = {
 
     // Nạp danh sách quy chuẩn vào modal nếu có
     if (docsRulesList && window.RulesService) {
+      const total = window.RulesService.rules.length;
       docsRulesList.innerHTML = window.RulesService.renderToHtml();
+      const totalEl = document.getElementById('docs-rules-total');
+      const countEl = document.getElementById('docs-rules-count');
+      if (totalEl) totalEl.textContent = total;
+      if (countEl) countEl.textContent = total;
     }
 
     // btn-docs-modal không có trong HTML mặc định; bỏ qua nếu không tìm thấy

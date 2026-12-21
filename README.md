@@ -6,13 +6,13 @@
 ---
 
 ### 📌 GIỚI THIỆU DỰ ÁN
-**AdVision Enterprise AI Platform** là nền tảng Web-based cao cấp hỗ trợ doanh nghiệp và nhà thiết kế thẩm định tiêu chuẩn hình ảnh banner quảng cáo bằng Trí tuệ Nhân tạo Đa phương thức (Multimodal Vision AI). Hệ thống được thiết kế theo giao diện **AI Agent Cố vấn Tương tác (ChatGPT / Studio Style)** với Persona **Nguyễn Hoàng An**, có khả năng giao tiếp trang trọng, xưng hô tôn trọng theo tên riêng của người dùng và bóc tách bố cục thị giác chuyên sâu dựa trên 22 quy chuẩn thiết kế chưng cất từ 16 tài liệu nghiên cứu chuyên ngành.
+**AdVision Enterprise AI Platform** là nền tảng Web-based cao cấp hỗ trợ doanh nghiệp và nhà thiết kế thẩm định tiêu chuẩn hình ảnh banner quảng cáo bằng Trí tuệ Nhân tạo Đa phương thức (Multimodal Vision AI). Hệ thống được thiết kế theo giao diện **AI Agent Cố vấn Tương tác (ChatGPT / Studio Style)** với Persona **Nguyễn Hoàng An**, có khả năng giao tiếp trang trọng, xưng hô tôn trọng theo tên riêng của người dùng và bóc tách bố cục thị giác chuyên sâu dựa trên 34 quy chuẩn thiết kế nhiều tầng chưng cất từ 16 tài liệu nghiên cứu chuyên ngành.
 
 ---
 
 ### 🌐 HẠ TẦNG & TÊN MIỀN (DEPLOYMENT & DOMAIN)
-* **Domain Chính thức (HTTPS Free Tier):** [https://ai-ad-image-analyzer-web.vercel.app](https://ai-ad-image-analyzer-web.vercel.app)
-* **Mã nguồn GitHub:** [github.com/ieroxkuon/ai-ad-image-analyzer-web](https://github.com/ieroxkuon/ai-ad-image-analyzer-web)
+* **Domain Chính thức (HTTPS Free Tier):** [https://ad-vision-pi.vercel.app](https://ad-vision-pi.vercel.app)
+* **Mã nguồn GitHub:** [github.com/ieroxkuon/AdVision](https://github.com/ieroxkuon/AdVision)
 * **Công nghệ:** HTML5, Tailwind CSS, Vanilla JavaScript Modular Architecture, Express Node.js Serverless.
 
 ---
@@ -32,51 +32,59 @@ Hệ thống được tổ chức theo kiến trúc phân tách trách nhiệm (
 ```text
 ai_ad_image_analyzer/
 │
-├── index.html                     # Giao diện Web App SPA (HTML5 Semantic)
-├── server.js                      # Express API Server (Node.js backend)
-├── vercel.json                    # Cấu hình Serverless Deployment Vercel
-├── package.json                   # Cấu hình dự án & thư viện Node.js
-├── requirements.txt               # Thư viện Python cho mô hình AI
-├── README.md                      # Tài liệu tổng quan dự án
+├── client/                        # [TẦNG PRESENTATION - Web App SPA]
+│   ├── index.html                 # Giao diện Web App SPA (HTML5 Semantic)
+│   ├── images/advisor_hoang_an.jpg# Avatar cố vấn Hoàng An
+│   └── js/                        # [TẦNG LOGIC FRONTEND - Mô-đun hóa độc lập]
+│       ├── config.js              # Hằng số, API Key, cấu hình mô hình AI
+│       ├── comparisonContext.js   # Ngữ cảnh so sánh A/B, tham chiếu ảnh, REGION parser
+│       ├── storageService.js      # IndexedDB sessions/users (quota-safe)
+│       ├── designRulesData.js     # [GENERATED] window.DESIGN_RULES_DATA từ data/design_rules.json
+│       ├── rulesService.js        # Agent Planner + Dynamic RAG trên bộ quy chuẩn KB v2
+│       ├── imageFeatureExtractor.js # [ĐÓNG GÓP] Local CV: palette, WCAG, text density, saliency
+│       ├── localAuditEngine.js    # [ĐÓNG GÓP] Deterministic audit -> rule map + local score
+│       ├── personaPrompt.js       # Persona Hoàng An, System Prompts, detect context
+│       ├── scoringService.js      # Rubric 6 tiêu chí, parse JSON/fallback, score card
+│       ├── redesignGenerator.js   # Sinh prompt tái thiết kế / editing brief
+│       ├── reportExporter.js      # [ĐÓNG GÓP] Báo cáo kiểm định HTML độc lập
+│       ├── apiService.js          # Universal VLM adapter (Gemini/OpenAI), cache, telemetry
+│       ├── router.js              # Client-side routing SPA
+│       ├── uiController.js        # DOM, modal, streaming text, avatar, sanitize rules
+│       ├── sidebar.js             # Sidebar sessions & auth UI
+│       └── app.js                 # [BỘ ĐIỀU PHỐI CHÍNH - Controller]
 │
-├── data/                          # [TẦNG DỮ LIỆU CỐT LÕI - Single Source of Truth]
-│   └── design_rules.json          # 22 quy chuẩn thẩm định thị giác chưng cất từ 16 PDF
+├── server/                        # [TẦNG API GATEWAY - SOA]
+│   ├── gateway.js                 # Express gateway, static client, mount routes
+│   └── routes/                    # health.js, upload.js, analyze.js
 │
-├── js/                            # [TẦNG LOGIC FRONTEND - Mô-đun hóa độc lập]
-│   ├── config.js                  # Hằng số, API Key mặc định, cấu hình mô hình AI
-│   ├── rulesService.js            # Quản lý nạp và tra cứu 22 quy chuẩn thiết kế
-│   ├── personaPrompt.js           # Persona Hoàng An, System Prompts, xử lý tên & ngành hàng
-│   ├── redesignGenerator.js       # [MỚI] Động cơ sinh Prompt tái thiết kế cho GenAI
-│   ├── apiService.js              # Xử lý kết nối Vision AI (Gemini, OpenAI, Fallback)
-│   ├── uiController.js            # Quản lý DOM, Modal, Preview ảnh, Streaming text & Prompt Card
-│   └── app.js                     # [BỘ ĐIỀU PHỐI CHÍNH - Controller] ~250 dòng sạch sẽ
-│
-├── scripts/                       # [TẦNG KHOA HỌC & NGHIÊN CỨU AI]
-│   ├── AI_Ad_Image_Analyzer.py    # Script phân tích hình ảnh độc lập bằng Python
-│   └── compile_master_knowledge.py# [MỚI] Tự động biên dịch tri thức phục vụ NotebookLM
-│
-├── docs/                          # [TÀI LIỆU KỸ THUẬT & PHƯƠNG PHÁP NGHIÊN CỨU]
-│   ├── SO_TAY_QUY_CHUAN_THIET_KE.md # Sổ tay 22 quy chuẩn chưng cất từ 16 PDF (Đưa lên Drive)
-│   ├── NGHIEN_CUU_VA_KIEN_TRUC_HE_THONG.md # Báo cáo thiết kế kiến trúc phân tầng & SoC
-│   ├── KE_HOACH_HE_THONG_TUAN_2.md
-│   └── KE_HOACH_TRAIN_AI_AGENT.md
-│
-├── trainingdocs/                  # 16 tài liệu PDF nghiên cứu chuyên ngành đồ họa & quảng cáo
-└── images/                        # Hình ảnh mẫu nghiệm thu thực nghiệm
+├── api/[...path].js               # Vercel serverless entry -> server/gateway.js
+├── data/design_rules.json         # [TẦNG DỮ LIỆU CỐT LÕI] KB v2: 34 quy chuẩn nhiều tầng
+├── data/master_design_knowledge.json # [GENERATED] Master KB JSON do compile script xuất
+├── tests/                         # dialogue stress, system unit, comparison, audit, report
+├── scripts/                       # Python research tooling (knowledge compile, PDF, Drive sync)
+├── vercel.json                    # Cấu hình deploy Vercel (outputDirectory=client)
+├── package.json                   # Scripts test/build/start
+└── AGENTS.md                      # Ghi chú vận hành & quy ước deploy
 ```
 
 ---
 
-### ✨ TÍNH NĂNG NỔI BẬT: VÒNG LẶP THẨM ĐỊNH & TÁI SINH THIẾT KẾ
-* **Thẩm định khách quan:** Đối chiếu trực tiếp bức ảnh với 22 tiêu chuẩn đồ họa chuẩn quốc tế.
-* **Tự sinh Prompt tái thiết kế:** Tự động tạo câu lệnh Prompt tiếng Anh (Midjourney v6, DALL-E 3, ChatGPT) khắc phục triệt để các lỗi vi phạm của bức ảnh cũ.
-* **1-Click Copy:** Nút sao chép Prompt nhanh chóng để người dùng dán ngay vào ChatGPT/Midjourney tạo ảnh mới.
+### ✨ TÍNH NĂNG NỔI BẬT: HYBRID LOCAL-CV + VLM + DETERMINISTIC AUDIT
+* **Perception Layer cục bộ:** Trích xuất palette 60-30-10, tương phản WCAG 2.1, mật độ chữ ~Meta 20% rule, saliency/quy tắc 1/3, tỷ lệ khung hình và chất lượng ảnh ngay trên Canvas — không cần gọi API.
+* **Deterministic Audit Engine:** Map các chỉ số đo được về rule_id trong kho quy chuẩn, tính **Local Readiness Score** độc lập và inject làm ground-truth cho VLM (giảm hallucination, chứng minh đóng góp ngoài "chỉ gọi API").
+* **Agent Planner + Dynamic RAG:** Tự kích hoạt tác vụ thẩm định theo telemetry/lỗi đo được và truy xuất Top-K quy chuẩn thay vì nhồi toàn bộ prompt.
+* **Knowledge Base v2 nhiều tầng:** `data/design_rules.json` (schema `advision-rulebook/v2`) — mỗi quy chuẩn gồm principle → metric → checklist → anti-pattern → ví dụ → audit hint → remediation → nguồn trích dẫn (sách/chương/trang). Sinh `client/js/designRulesData.js` bằng `python scripts/export_design_rules_js.py`; biên dịch PDF/Markdown sổ tay ra `../docs` bằng `compile_master_knowledge.py` + `generate_notebooklm_master_pdf.py`. Tài liệu nguồn 16 PDF nằm ngoài repo tại `../trainingdocs` (+ text đã trích `../trainingdocs_txt`).
+* **Rubric 6 tiêu chí:** Chấm điểm định lượng có trọng số, parse JSON/fallback, hiển thị Score Card trong chat.
+* **So sánh A/B & Vùng vi phạm:** Đối chiếu đa ảnh, giữ định danh Ảnh A/B, parse `REGION` để khoanh vùng lỗi trên ảnh.
+* **Vòng lặp tối ưu cục bộ:** Mô phỏng chỉnh Canvas (contrast/brightness/crop 1:1), đo lại telemetry Before → After.
+* **Báo cáo kiểm định độc lập:** `ReportExporter` tổng hợp telemetry + audit + rubric + nhận xét thành file HTML có thể in/lưu PDF.
+* **Tự sinh Prompt tái thiết kế:** Tạo editing brief / prompt tiếng Anh cho ChatGPT, Canva, Midjourney, DALL-E 3.
 
 ---
 
-### 🚀 LỘ TRÌNH PHÁT TRIỂN CÁC MÔ-ĐUN TƯƠNG LAI
-Nhờ cấu trúc mô-đun hóa, việc bổ sung tính năng theo các tuần tiếp theo sẽ diễn ra độc lập:
-1. **Tuần 3 - Trích xuất Bounding Box:** Thêm `js/visionInspector.js` để đánh dấu vùng vi phạm quy chuẩn lên ảnh.
-2. **Tuần 4 - Động cơ Chấm điểm Định lượng:** Thêm `js/scoringEngine.js` tính điểm 5 trụ cột và vẽ biểu đồ Radar.
-3. **Tuần 5 - Báo cáo & Thử nghiệm A/B:** Thêm `js/reportExporter.js` xuất file PDF báo cáo kiểm định.
-4. **Tuần 6 - Lưu trữ Lịch sử Đồ án:** Thêm `js/historyStorage.js` đồng bộ dữ liệu vào SQLite.
+### 🚀 TRẠNG THÁI TRIỂN KHAI & HƯỚNG MỞ RỘNG
+Đã có: local CV telemetry, deterministic audit, RAG planner, rubric scoring, A/B compare, region boxes, optimization loop, report exporter, session storage IndexedDB, knowledge base v2 nhiều tầng (34 quy chuẩn / 6 danh mục, single source `data/design_rules.json`).
+Hướng mở rộng tiếp theo:
+1. **Vision Inspector nâng cao:** bounding-box detection thật (OCR/edge/ saliency overlay) thay vì chỉ REGION do VLM ước lượng.
+2. **Evaluation harness:** bộ ảnh mẫu + rubric chấm tay để đo độ khớp giữa Local Audit Score và VLM Score.
+3. **History/Export nâng cao:** đồng bộ phiên + báo cáo ra file có versioning.

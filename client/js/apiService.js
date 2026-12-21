@@ -667,18 +667,23 @@ const ApiService = {
     }
     const rawLatency = Math.round(performance.now() - t0);
 
-    // 2. Chạy Luồng 2: AdVision Agent (Local CV Tools + Grounding)
+    // 2. Chạy Luồng 2: AdVision Agent (RAG rules + persona, VLM đánh giá thuần trên ảnh;
+    //    local telemetry chỉ dùng cho Claim Verification sau phản hồi — khớp kiến trúc production)
     const t1 = performance.now();
     let localTelemetry = targetImg.features;
     if (!localTelemetry && window.ImageFeatureExtractor) {
       localTelemetry = await window.ImageFeatureExtractor.extractFeatures(targetImg);
     }
-    const featureSummary = (window.ImageFeatureExtractor && localTelemetry)
-      ? window.ImageFeatureExtractor.formatFeatureSummary(localTelemetry)
-      : "";
+
+    const ragContext = (window.RulesService && typeof window.RulesService.buildRagContext === 'function')
+      ? window.RulesService.buildRagContext({
+        features: localTelemetry, userQuery: '',
+        platform: "Facebook Feed", campaignGoal: "sales"
+      })
+      : '';
 
     const agentPrompt = window.PersonaPrompt.buildVisionUserPrompt(
-      "Bạn", "F&B", targetImg, 0, 1, "", featureSummary, "Facebook Feed", "sales"
+      "Bạn", "F&B", targetImg, 0, 1, "", "", "Facebook Feed", "sales"
     );
 
     let agentResponse = "";
@@ -688,7 +693,7 @@ const ApiService = {
         base64: targetImg.base64,
         mimeType: targetImg.mimeType || 'image/jpeg',
         prompt: agentPrompt,
-        systemPrompt: window.PersonaPrompt.getVisionSystemPrompt("Bạn", "F&B", "Facebook Feed", "sales")
+        systemPrompt: window.PersonaPrompt.getVisionSystemPrompt("Bạn", "F&B", "Facebook Feed", "sales", ragContext)
       });
     } catch (e) {
       agentResponse = `Lỗi: ${e.message}`;
@@ -701,7 +706,7 @@ const ApiService = {
         "Tiêu chí đánh giá": "Thời gian phản hồi (Latency)",
         "Raw VLM API (Baseline)": `${rawLatency} ms`,
         "AdVision Compound Agent": `${agentLatency} ms (bao gồm 25ms đo Canvas)`,
-        "Nhận xét thực nghiệm": "Agent kiểm định vật lý trước khi gọi VLM"
+        "Nhận xét thực nghiệm": "Đo đạc cục bộ sau phản hồi để kiểm chứng claim của VLM"
       },
       {
         "Tiêu chí đánh giá": "Đo đạc tương phản WCAG 2.1",

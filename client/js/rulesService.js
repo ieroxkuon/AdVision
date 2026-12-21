@@ -214,7 +214,6 @@ const RulesService = {
       .join('\n');
 
     return `[AGENT PLANNER & DYNAMIC RAG RULES]:
-- Tác vụ kích hoạt: ${plan.tasks.join(', ')}
 - Quy chuẩn thiết kế truy xuất riêng cho ảnh/câu hỏi này (Top ${topRules.length}/${this.rules.length}):
 ${rulesText}
 (Lưu ý: Áp dụng trực tiếp các ngưỡng kỹ thuật trên vào lời khuyên thực chiến trên Canva/Photoshop; không trích dẫn máy móc tên sách hay tên học thuyết.)`;

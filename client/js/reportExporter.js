@@ -69,6 +69,21 @@ const ReportExporter = {
       <table class="mini"><thead><tr><th>Tiêu chí</th><th>Điểm</th><th>Nhận xét</th></tr></thead><tbody>${rows}</tbody></table>`;
   },
 
+  _fmtVerification(img) {
+    const v = img && img.claimVerification;
+    if (!v || !v.summary) return '';
+    const s = v.summary;
+    const contradicted = (v.claims || []).filter(c => c.verdict === 'contradicted').slice(0, 6);
+    const items = contradicted.length
+      ? `<ul>${contradicted.map(c => `<li><strong>${this._escapeHtml(c.metric)}</strong>: ${this._escapeHtml(c.detail)}</li>`).join('')}</ul>`
+      : '<p class="muted">Không phát hiện mâu thuẫn giữa nhận xét VLM và số đo cục bộ.</p>';
+    return `<div class="audit-summary">
+      <p><strong>Kiểm chứng claim (Claim Verification):</strong> ${s.checked} claim · ${s.confirmed} khớp · ${s.contradicted} mâu thuẫn · ${s.unverifiable} không đo được</p>
+      <p class="muted">${this._escapeHtml(s.trustLabel || '')}</p>
+      ${items}
+    </div>`;
+  },
+
   _fmtRegions(img, index) {
     const regions = img && Array.isArray(img.visualRegions) ? img.visualRegions : [];
     if (!regions.length) return '';
@@ -87,6 +102,7 @@ const ReportExporter = {
       ${this._fmtTelemetry(img)}
       <h4>Audit deterministic</h4>
       ${this._fmtAudit(audit)}
+      ${img && img.claimVerification ? `<h4>Kiểm chứng nhận xét VLM</h4>${this._fmtVerification(img)}` : ''}
       ${this._fmtRegions(img, index)}
     </section>`;
   },

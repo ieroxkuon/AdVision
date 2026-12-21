@@ -495,30 +495,36 @@ const AppController = {
     } catch (e) {}
   },
 
-  // Helper tổng hợp Vision System Prompt kèm Agent Planner & Dynamic RAG
+  // Helper tổng hợp Vision System Prompt kèm Agent Planner & Dynamic RAG.
+  // Lưu ý kiến trúc: KHÔNG inject telemetry/audit đo cục bộ vào prompt — VLM
+  // phải tự đánh giá ảnh trực tiếp; số đo cục bộ chỉ dùng cho UI card và
+  // Claim Verification sau phản hồi (tránh neo kết quả & giữ provenance rõ ràng).
   _buildVisionSystemPromptWithRag(callName, features = null, userQuery = '') {
-    const auditFeatures = features || (this.state.activeImageData ? this.state.activeImageData.features : null);
     let ragContext = '';
     if (window.RulesService && typeof window.RulesService.buildRagContext === 'function') {
       ragContext = window.RulesService.buildRagContext({
-        features: auditFeatures,
+        features: features || (this.state.activeImageData ? this.state.activeImageData.features : null),
         userQuery,
         platform: this.state.userPlatform,
         campaignGoal: this.state.campaignGoal
       });
     }
-    let auditContext = '';
-    if (window.LocalAuditEngine && typeof window.LocalAuditEngine.formatAuditContext === 'function') {
-      auditContext = window.LocalAuditEngine.formatAuditContext(auditFeatures, {
-        platform: this.state.userPlatform,
-        campaignGoal: this.state.campaignGoal,
-        userQuery
-      });
-    }
-    const combinedContext = [ragContext, auditContext].filter(Boolean).join('\n\n');
     return PersonaPrompt.getVisionSystemPrompt(
-      callName, this.state.userIndustry, this.state.userPlatform, this.state.campaignGoal, combinedContext
+      callName, this.state.userIndustry, this.state.userPlatform, this.state.campaignGoal, ragContext
     );
+  },
+
+  // Claim Verification Layer: đối chiếu nhận xét định lượng của VLM với số đo
+  // cục bộ SAU khi nhận response — VLM chấm thuần trên ảnh, verifier bắt mâu thuẫn.
+  _verifyAndRenderClaims(responseText, img) {
+    if (!window.ClaimVerifier || !img || !img.features || !img.features.telemetry || !responseText) return;
+    const result = window.ClaimVerifier.verify(responseText, img.features, {
+      platform: this.state.userPlatform,
+      campaignGoal: this.state.campaignGoal
+    });
+    img.claimVerification = result;
+    const html = window.ClaimVerifier.renderVerificationCard(result);
+    if (html && UIController.appendRawHtml) UIController.appendRawHtml(html);
   },
 
   async showRedesignGuide({ alreadyShown = false, userText = '', imageSpecified = false } = {}) {
@@ -626,6 +632,7 @@ const AppController = {
     this.state.conversationHistory.push({ role: 'user', text: topicLabels[topic] || topic });
     this.state.conversationHistory.push({ role: 'model', text: apiResponse });
     this.state.conversationStage = 'deep_dive';
+    this._verifyAndRenderClaims(apiResponse, this.state.activeImageData);
 
     const lines = apiResponse.split('\n')
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
@@ -724,6 +731,7 @@ const AppController = {
     this.state.conversationHistory.push({ role: 'user', text: actionLabels[actionType] || actionType });
     this.state.conversationHistory.push({ role: 'model', text: apiResponse });
     this.state.conversationStage = 'actionable';
+    this._verifyAndRenderClaims(apiResponse, this.state.activeImageData);
 
     const lines = apiResponse.split('\n')
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
@@ -757,24 +765,18 @@ const AppController = {
     const rulebookSize = (window.RulesService && window.RulesService.rules) ? window.RulesService.rules.length : '';
     UIController.showTypingIndicator(`Đang đối chiếu ${rulebookSize} quy chuẩn và chấm điểm 6 tiêu chí...`);
 
-    const featureSummary = (window.ImageFeatureExtractor && img.features)
-      ? window.ImageFeatureExtractor.formatFeatureSummary(img.features)
-      : "";
-
-    // Audit cục bộ deterministic: biến telemetry thành checklist vi phạm/đạt + local score
-    let auditContext = '';
+    // Audit cục bộ deterministic vẫn chạy để lưu bằng chứng đo (UI card + báo cáo
+    // + Claim Verification), nhưng KHÔNG đưa vào prompt — VLM chấm thuần trên ảnh.
     if (window.LocalAuditEngine && img.features) {
-      const audit = window.LocalAuditEngine.audit(img.features, {
+      img.localAudit = window.LocalAuditEngine.audit(img.features, {
         platform: this.state.userPlatform,
         campaignGoal: this.state.campaignGoal,
         userQuery: 'chấm điểm rubric 6 tiêu chí'
       });
-      img.localAudit = audit;
-      auditContext = window.LocalAuditEngine.formatAuditSummary(audit);
     }
 
     const scoringPrompt = PersonaPrompt.buildScoringPrompt(
-      [featureSummary, auditContext].filter(Boolean).join('\n\n'),
+      '',
       this.state.userPlatform,
       this.state.userIndustry
     );
@@ -866,20 +868,12 @@ const AppController = {
     if (!alreadyShown) UIController.appendUserMessage(userText || 'So sánh hai ảnh', []);
     UIController.showTypingIndicator('Đang so sánh các ảnh...');
 
-    // Tổng hợp số liệu đo đạc cục bộ cho từng ảnh để VLM đối chiếu khách quan
-    const telemetryBlock = imgs.map((im, idx) => {
-      const f = im.features?.telemetry;
-      if (!f) return `- Ảnh ${idx + 1} (${im.fileName || 'Mẫu'}): Chưa có số liệu đo đạc`;
-      return `- Ảnh ${idx + 1} (${im.fileName || 'Mẫu'}): WCAG ${f.wcag?.contrastRatio}, Chữ ~${f.textDensity?.estimatedPercent}%, Tâm nhìn ${f.saliency?.zoneLabel || 'Trung tâm'}`;
-    }).join('\n');
-
+    // Kiến trúc Claim Verification: KHÔNG inject số đo cục bộ vào prompt —
+    // VLM so sánh trực tiếp trên ảnh; telemetry chỉ dùng cho UI/report/verify sau phản hồi.
     const promptText = `Hãy so sánh ${imgs.length} hình ảnh quảng cáo theo đúng thứ tự.
 ${ComparisonContext.describe(imgs)}
 Ngành đã xác nhận: ${this.state.userIndustry || 'chưa rõ'}. Kênh: ${this.state.userPlatform || 'chưa rõ'}. Mục tiêu: ${this.state.campaignGoal || 'chưa rõ'}.
 Chỉ nhận xét những gì nhìn thấy ở từng ảnh. Nếu thiếu mục tiêu, nêu giả định hoặc hỏi ngắn gọn. Không suy đoán CTR thực tế.
-
-[SỐ LIỆU ĐO ĐẠC THỊ GIÁC CỤC BỘ]:
-${telemetryBlock}
 
 Đánh giá chi tiết trên 4 tiêu chí cốt lõi:
 1. Sức hút thị giác trong 2 giây đầu (Bức nào giật mắt tốt hơn?)
@@ -1324,9 +1318,6 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
           : `Đang xem ảnh...`;
         UIController.showTypingIndicator(indicatorText);
 
-        const featureSummary = (window.ImageFeatureExtractor && currentImg.features)
-          ? window.ImageFeatureExtractor.formatFeatureSummary(currentImg.features)
-          : "";
         const imgSystemPrompt = this._buildVisionSystemPromptWithRag(callName, currentImg.features, text);
 
         const userPromptText = PersonaPrompt.buildVisionUserPrompt(
@@ -1336,7 +1327,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
           i,
           sentImages.length,
           text,
-          featureSummary,
+          '',
           this.state.userPlatform,
           this.state.campaignGoal
         ) + '\n' + ComparisonContext.regionInstruction();
@@ -1366,6 +1357,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
               UIController.hideTypingIndicator();
               const retryParsed = ComparisonContext.extractRegions(retryResp, 1);
               retryImg.visualRegions = retryParsed.regions;
+              this._verifyAndRenderClaims(retryParsed.text, retryImg);
               const cleanRetryTurnText = retryText || `Đã gửi hình ảnh quảng cáo (${retryImg.fileName || 'ảnh'}) để thẩm định.`;
               this.state.conversationHistory.push({ role: 'user', text: cleanRetryTurnText });
               this.state.conversationHistory.push({ role: 'model', text: retryParsed.text });
@@ -1393,6 +1385,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         const parsedImage = ComparisonContext.extractRegions(apiResponse, 1);
         apiResponse = parsedImage.text;
         currentImg.visualRegions = parsedImage.regions;
+        this._verifyAndRenderClaims(apiResponse, currentImg);
         const cleanUserTurnText = text || `Đã gửi hình ảnh quảng cáo (${currentImg.fileName || 'ảnh'}) để thẩm định.`;
         this.state.conversationHistory.push({ role: 'user', text: cleanUserTurnText });
         this.state.conversationHistory.push({ role: 'model', text: apiResponse });

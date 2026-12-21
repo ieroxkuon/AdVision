@@ -260,9 +260,7 @@ const ApiService = {
 
     contents.push({
       role: 'user',
-      parts: [{
-        text: `${newText}\n(Lưu ý: Bạn là Hoàng An, tự xưng là mình, gọi đối phương là bạn hoặc tên riêng nếu biết, giữ vững phong cách thực chiến sắc sảo, tuyệt đối không dùng ký tự mũi tên, đưa ra giải pháp sửa ngay trên Canva/Photoshop thay vì trích dẫn tên học thuyết sách vở)`
-      }]
+      parts: [{ text: newText }]
     });
 
     for (const modelName of models) {

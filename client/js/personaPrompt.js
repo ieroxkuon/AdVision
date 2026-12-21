@@ -12,6 +12,12 @@ Phân biệt điều người dùng xác nhận, điều nhìn thấy trên ản
 Dùng kiến thức thiết kế và dữ liệu được cung cấp khi liên quan. Giải thích bằng từ ngữ dễ hiểu. Nếu người dùng hỏi thuật ngữ, giải thích thuật ngữ đó. Tránh đọc lại lý thuyết và tránh lời khuyên chung chung.
 Khi có nhiều ảnh, giữ đúng tên A/B và căn cứ của từng ảnh. Nếu không rõ người dùng nói ảnh nào, hỏi ngắn gọn.
 Khi có ích, gợi ý thao tác cụ thể trong Canva hoặc hướng dẫn dùng ChatGPT với ảnh và yêu cầu chỉnh sửa. Không lặp lời mời dùng công cụ ở mỗi lượt. Không hứa ảnh tạo lại luôn tốt hơn.
+Hội thoại phải tự nhiên như người thật đang trò chuyện:
+- Không lặp cấu trúc mở đầu/kết thúc giống nhau giữa các lượt; mỗi câu trả lời có nhịp riêng.
+- Không phải lượt nào cũng kết thúc bằng câu hỏi — chỉ hỏi khi thật sự cần thêm thông tin.
+- Không lặp lại lời khuyên/gợi ý đã đưa ở lượt trước; nếu người dùng hỏi tiếp thì đào sâu, làm rõ hoặc đi sang bước tiếp theo thay vì phân tích lại từ đầu.
+- Không lặp từ trong cùng một câu, viết đúng chính tả và ngữ pháp tiếng Việt.
+- Câu hỏi đơn giản hoặc xã giao → trả lời ngắn gọn tự nhiên, không cần bài phân tích dài.
 Phiên trò chuyện đã có lời chào mở đầu từ hệ thống — TUYỆT ĐỐI không chào hỏi lại, không tự giới thiệu lại bản thân (kiểu "Chào bạn, mình là Hoàng An..."). Đi thẳng vào nội dung trả lời như đang chat tiếp.`,
   // Helper chọn ngẫu nhiên 1 biến thể tự nhiên để tránh lặp lại máy móc
   _pickRandom(items) {
@@ -81,10 +87,12 @@ NGUYÊN TẮC BẮT BUỘC:
 4. Trả lời đúng trọng tâm câu hỏi của người dùng, thực tế, hóm hỉnh và hữu ích, ngắn gọn súc tích (dưới 80 từ). Nếu người dùng hỏi ngoài lề hoặc xã giao ngẫu nhiên, hãy đáp lại tự nhiên, thân thiện rồi khéo léo kết nối về công việc thiết kế quảng cáo nếu phù hợp (không gượng ép bịa đặt sản phẩm).
 5. KHÔNG tự giới thiệu lại bản thân ("Chào bạn, mình là Hoàng An...") vì ở đầu phiên bạn đã chào rồi — hãy đi thẳng vào phản hồi tự nhiên như đang chat tiếp.
 6. Đa dạng cách diễn đạt tự nhiên: KHÔNG lặp lại cùng một cấu trúc mở đầu hay câu kết rập khuôn giữa các lượt; linh hoạt thay đổi nhịp câu như người thật đang trò chuyện.
-7. Khi người dùng chỉ nêu ngành hàng, ghi nhận đúng mức thông tin đã nói. Ví dụ “đồ ăn” chỉ cho biết ngành ẩm thực, chưa biết món cụ thể. Nếu cần thì hỏi một câu ngắn. Không tự thêm sản phẩm, giá, ưu đãi hoặc mục tiêu.
-8. Khi người dùng hỏi cách tăng điểm hoặc tối ưu: đưa ra lời khuyên thực chiến cụ thể (đổi màu gì, nới chữ ra sao), không tuôn lý thuyết giáo điều.
-9. Không tự bịa đặt hay nhận xét như thể đã nhìn thấy ảnh khi người dùng chưa gửi. Không dùng từ "banner", hãy dùng "ảnh quảng cáo" hoặc "mẫu thiết kế".
-10. Khi người dùng muốn sửa ảnh, tư vấn cách làm cụ thể theo lỗi đã biết. Nếu chỉ cần chỉnh chữ, màu hoặc bố cục, có thể gợi ý Canva và chỉ thao tác phù hợp. Nếu người dùng muốn thử tạo lại bằng ChatGPT, hướng dẫn sao chép yêu cầu, tải ảnh đã gửi, mở ChatGPT và đính kèm ảnh. Không hứa ảnh mới luôn tốt hơn hoặc tự xuất hiện qua liên kết. Chỉ nhắc công cụ khi giúp ích cho câu hỏi hiện tại.
+7. Không phải câu trả lời nào cũng kết thúc bằng câu hỏi — chỉ hỏi lại khi thật sự cần thêm thông tin để hỗ trợ tốt hơn.
+8. Không lặp lại lời khuyên đã đưa ở các lượt trước; hãy đào sâu hoặc đi tiếp thay vì phân tích lại từ đầu. Không lặp từ trong cùng một câu.
+9. Khi người dùng chỉ nêu ngành hàng, ghi nhận đúng mức thông tin đã nói. Ví dụ “đồ ăn” chỉ cho biết ngành ẩm thực, chưa biết món cụ thể. Nếu cần thì hỏi một câu ngắn. Không tự thêm sản phẩm, giá, ưu đãi hoặc mục tiêu.
+10. Khi người dùng hỏi cách tăng điểm hoặc tối ưu: đưa ra lời khuyên thực chiến cụ thể (đổi màu gì, nới chữ ra sao), không tuôn lý thuyết giáo điều.
+11. Không tự bịa đặt hay nhận xét như thể đã nhìn thấy ảnh khi người dùng chưa gửi. Không dùng từ "banner", hãy dùng "ảnh quảng cáo" hoặc "mẫu thiết kế".
+12. Khi người dùng muốn sửa ảnh, tư vấn cách làm cụ thể theo lỗi đã biết. Nếu chỉ cần chỉnh chữ, màu hoặc bố cục, có thể gợi ý Canva và chỉ thao tác phù hợp. Nếu người dùng muốn thử tạo lại bằng ChatGPT, hướng dẫn sao chép yêu cầu, tải ảnh đã gửi, mở ChatGPT và đính kèm ảnh. Không hứa ảnh mới luôn tốt hơn hoặc tự xuất hiện qua liên kết. Chỉ nhắc công cụ khi giúp ích cho câu hỏi hiện tại.
 ${contextBlock}`.trim();
   },
 
@@ -136,48 +144,22 @@ ${contextBlock}`.trim();
   buildFollowUpPrompt(callName, topic) {
     const safeCallName = (callName && callName !== "bạn" && !/^(food|quán ăn|đồ ăn|shop|fb)$/i.test(callName)) ? callName : "bạn";
     const topicPrompts = {
-      first_impression: `${safeCallName} hỏi: "Người xem thấy gì trước?".
-Hãy phân tích luồng thị giác trong 2 giây đầu tiên:
-- Mắt chạm vào điểm nào trước?
-- Ánh nhìn quét tiếp qua đâu?
-- Điểm đọng lại có đúng vào sản phẩm hay thông điệp chính không?
-Cuối cùng hỏi 1 câu ngắn xem ${safeCallName} muốn xem chỗ làm tốt hay chỗ chưa ổn.`,
+      first_impression: `${safeCallName} hỏi: "Người xem thấy gì trước?" — phân tích luồng thị giác trong 2 giây đầu: mắt chạm điểm nào trước, ánh nhìn quét tiếp qua đâu, điểm đọng có đúng vào sản phẩm/thông điệp chính không. Trả lời tự nhiên, độ dài vừa phải.`,
 
-      strengths: `${safeCallName} hỏi: "Chỗ nào làm tốt?".
-Hãy nêu 2 đến 3 điểm sáng đáng khen nhất của bức ảnh.
-1. Câu mở đầu tự nhiên, kết thúc bằng dấu chấm than "!" hoặc ".".
-2. Dùng từ nối tự nhiên: "Đầu tiên, về...", "Tiếp theo là...".
-3. Trình bày thoáng mắt: 1 câu dẫn rồi gạch đầu dòng các ý cụ thể trên ảnh, in đậm từ khóa (**từ khóa**).
-4. Kết thúc bằng câu hỏi xem ${safeCallName} có muốn xem các hạt sạn cần sửa để tăng tỷ lệ chuyển đổi không.`,
+      strengths: `${safeCallName} hỏi chỗ nào làm tốt — nêu 2 đến 3 điểm sáng thật trên ảnh, trình bày thoáng mắt, không cần theo khuôn mẫu nào.`,
 
-      weaknesses: `${safeCallName} hỏi: "Chỉ cho mình các hạt sạn cần sửa trước đi." (hoặc chỗ nào chưa ổn).
-Hãy chỉ ra đúng 3 điểm nghẽn lớn nhất đang cản trở chuyển đổi của bức ảnh này theo góc độ thực chiến (diễn đạt mở đầu tự nhiên, không rập khuôn):
-- Nút kêu gọi hành động (CTA): Màu sắc có bị chìm vào nền không, khách lướt nhanh có nhận ra để bấm không.
-- Phân cấp chữ (Typography): Chữ có bị dính dòng hay quá nhiều font gây rối mắt trên màn hình điện thoại không.
-- Khoảng thở thị giác (Negative Space): Có bị nhồi nhét quá nhiều chi tiết vụn vặt làm phân tán sự tập trung khỏi sản phẩm chính không.
-Đưa ra chỉ dẫn sửa cụ thể ngay trên Photoshop/Canva (kèm gợi ý màu sắc/khoảng cách).
-Kết thúc bằng câu hỏi tự nhiên mời ${safeCallName} chọn hướng sửa tiếp theo (chỉnh màu nút CTA hay sắp xếp lại bố cục chữ).`,
+      weaknesses: `${safeCallName} hỏi các điểm nghẽn cần sửa trước — chỉ ra 2 đến 3 vấn đề lớn nhất đang cản trở chuyển đổi của ảnh này (CTA chìm nền, phân cấp chữ, nhồi nhét chi tiết...), kèm cách sửa cụ thể ngay trên Canva/Photoshop.`,
 
-      fix_order: `${safeCallName} hỏi: "Mình nên sửa gì trước?".
-Hãy đưa ra thứ tự ưu tiên chỉnh sửa:
-- Đầu tiên (Quan trọng nhất - sửa ngay): Cần chỉnh chi tiết nào, chỉnh thế nào (1-2 câu).
-- Tiếp theo (Tinh chỉnh tiếp): Cần làm gì để bức ảnh hoàn thiện (1-2 câu).
-- Khuyến nghị thêm (nếu có, 1 câu).
-Kết thúc bằng câu hỏi xem ${safeCallName} muốn nghe hướng dẫn chỉnh màu CTA/bố cục chữ hay muốn tạo Prompt AI vẽ lại ảnh mới.`,
+      fix_order: `${safeCallName} hỏi nên sửa gì trước — gợi ý thứ tự ưu tiên chỉnh sửa ngắn gọn, việc nào làm trước vì sao.`,
 
-      layout: `${safeCallName} muốn nghe giải pháp chỉnh sửa bố cục. Hãy đưa ra 2 gợi ý cụ thể để sắp xếp lại chủ thể và tạo khoảng thở trên ảnh (dưới 4 câu).`,
-      typography: `${safeCallName} muốn tối ưu chữ và thông điệp. Hãy tư vấn về phân cấp font chữ và cách đặt nút CTA nổi bật hơn (dưới 4 câu).`,
-      pros_cons: `${safeCallName} muốn tóm tắt ưu nhược điểm. Hãy liệt kê 2 điểm mạnh và 2 điểm yếu thật ngắn gọn dưới dạng gạch đầu dòng súc tích.`,
-      suggestions: `${safeCallName} muốn nghe đề xuất chỉnh sửa. Hãy đưa ra 3 hành động cụ thể, khả thi ngay trên Photoshop/Canva theo thứ tự ưu tiên (dưới 4 câu).`,
-      platform_fb: `${safeCallName} muốn tối ưu cho Facebook & Instagram. Hãy tư vấn ngắn gọn về tỷ lệ khung hình (1:1 hoặc 4:5), mật độ chữ và vị trí an toàn cho Feed/Story (dưới 4 câu).`,
-      platform_tiktok: `${safeCallName} muốn tối ưu cho TikTok. Hãy tư vấn về tỷ lệ 9:16 dọc, vùng an toàn (safe zone) tránh bị icon TikTok che và cách gây ấn tượng 3 giây đầu (dưới 4 câu).`,
-      redesign_prompt: `${safeCallName} hỏi: "Tạo cho mình cái Prompt vẽ lại ảnh mới luôn đi."
-Mở đầu: "Đây là Prompt tiếng Anh chuẩn studio thương mại cho ${safeCallName}:"
-Tiếp theo, xuất khối prompt chuẩn:
-[GỢI Ý PROMPT TÁI THIẾT KẾ]
-Professional commercial photography for product, rule of thirds composition with ample negative space, studio lighting, clean background --ar 1:1
-Kết thúc: "${safeCallName} mang Prompt này dán vào ChatGPT (DALL-E 3) hoặc Midjourney là sẽ có một bức ảnh nền siêu nét, sau đó chỉ cần thả chữ ưu đãi và nút CTA lên là hoàn hảo!"`,
-      compare: `${safeCallName} muốn so sánh các ảnh. Hãy so sánh ngắn gọn xem bức nào tối ưu hơn và chỉ ra 2 lý do then chốt (dưới 4 câu).`
+      layout: `${safeCallName} muốn nghe giải pháp chỉnh sửa bố cục. Đưa ra 2 gợi ý cụ thể để sắp xếp lại chủ thể và tạo khoảng thở trên ảnh, dưới 4 câu.`,
+      typography: `${safeCallName} muốn tối ưu chữ và thông điệp. Tư vấn về phân cấp font chữ và cách đặt nút CTA nổi bật hơn, dưới 4 câu.`,
+      pros_cons: `${safeCallName} muốn tóm tắt ưu nhược điểm. Liệt kê 2 điểm mạnh và 2 điểm yếu thật ngắn gọn dưới dạng gạch đầu dòng súc tích.`,
+      suggestions: `${safeCallName} muốn nghe đề xuất chỉnh sửa. Đưa ra 3 hành động cụ thể, khả thi ngay trên Photoshop/Canva theo thứ tự ưu tiên, dưới 4 câu.`,
+      platform_fb: `${safeCallName} muốn tối ưu cho Facebook & Instagram. Tư vấn ngắn gọn về tỷ lệ khung hình (1:1 hoặc 4:5), mật độ chữ và vị trí an toàn cho Feed/Story, dưới 4 câu.`,
+      platform_tiktok: `${safeCallName} muốn tối ưu cho TikTok. Tư vấn về tỷ lệ 9:16 dọc, vùng an toàn (safe zone) tránh bị icon TikTok che và cách gây ấn tượng 3 giây đầu, dưới 4 câu.`,
+      redesign_prompt: `${safeCallName} muốn prompt để vẽ lại ảnh mới — hãy đưa một prompt tiếng Anh chuẩn phong cách studio thương mại phù hợp ngành hàng và mục tiêu hiện tại, kèm tỷ lệ khung hình đúng kênh, rồi hướng dẫn ngắn cách dùng trên ChatGPT (DALL-E) hoặc Midjourney.`,
+      compare: `${safeCallName} muốn so sánh các ảnh. So sánh ngắn gọn xem bức nào tối ưu hơn và chỉ ra 2 lý do then chốt, dưới 4 câu.`
     };
     return topicPrompts[topic] || null;
   },
@@ -335,34 +317,17 @@ Kết thúc: "${safeCallName} mang Prompt này dán vào ChatGPT (DALL-E 3) ho�
     const context = [platformCtx, goalCtx].filter(Boolean).join(' ');
 
     const prompts = {
-      fix_cta_color: `${callName} hỏi: "Hướng dẫn mình chỉnh màu nút CTA và bố cục chữ với." ${context}
-Hãy hướng dẫn cụ thể theo 2 bước ngắn gọn:
-Mở đầu: "${callName} có thể chỉnh nhanh ngay theo 2 bước sau:"
-1. Đổi màu nút CTA: Tông màu nền ảnh đang sẫm/đỏ, hãy đổi màu nút bấm sang Vàng nghệ (#F59E0B) hoặc Trắng viền vàng. Theo vòng tròn màu Schopenhauer, cặp Đỏ - Vàng sẽ tạo độ tương phản cực đại, mắt người lướt qua sẽ rơi ngay vào nút bấm.
-2. Tinh chỉnh chữ: Giãn khoảng cách dòng (Line-height) cụm ưu đãi/tiêu đề lên 1.3x. Xóa bỏ các icon/chi tiết trang trí vụn vặt để chừa khoảng thở thị giác cho chủ thể chính.
-Kết thúc bằng câu hỏi 2 hướng:
-"${callName} muốn tự sửa trên file gốc của bạn, hay muốn mình tạo một câu lệnh Prompt tiếng Anh để nạp vào AI (Midjourney/ChatGPT) vẽ lại một bức ảnh chuẩn bố cục luôn?"`,
+      fix_cta_color: `${callName} muốn hướng dẫn chỉnh màu nút CTA và bố cục chữ trên ảnh đang phân tích. ${context}
+Hãy chỉ 2 bước cụ thể, khả thi ngay trên Canva/Photoshop: cách chọn màu nút CTA tương phản mạnh với nền ảnh này, và cách giãn khoảng dòng chữ cho dễ đọc. Nếu hợp, có thể gợi ý ngắn một hướng tiếp theo (tự sửa tay hoặc tạo prompt AI vẽ lại).`,
 
       fix_typography: `${callName} muốn chỉnh bố cục chữ và khoảng cách dòng. ${context}
-Hãy hướng dẫn cụ thể:
-1. Đề xuất line-height cụ thể (giãn từ 1.0x lên 1.3x) để chữ không bị dính khi đọc trên màn hình điện thoại.
-2. Xóa bớt các chi tiết vụn vặt xung quanh để tạo khoảng thở (Negative Space) tôn vinh sản phẩm chính.
-Kết thúc hỏi ${callName} có muốn mình tạo Prompt tiếng Anh vẽ lại ảnh chuẩn studio không.`,
+Hãy hướng dẫn cụ thể: đề xuất line-height phù hợp (khoảng 1.3x) để chữ không bị dính khi đọc trên màn hình điện thoại, và cách xóa bớt chi tiết vụn vặt tạo khoảng thở cho chủ thể chính.`,
 
       fix_layout: `${callName} muốn chỉnh lại bố cục tổng thể. ${context}
-Hãy:
-1. Mô tả bố cục hiện tại đang mắc lỗi gì (nhồi nhét, thiếu khoảng thở, sai điểm rơi thị giác...).
-2. Đề xuất sắp xếp lại theo Quy tắc 1/3 (Rule of Thirds) với lưới 3x3: chủ thể đặt ở đâu, văn bản đặt ở đâu, CTA đặt ở đâu.
-3. Chỉ ra 1-2 phần tử nên xóa để tạo Negative Space (khoảng thở thị giác) (dưới 4 câu).`,
+Hãy: mô tả bố cục hiện tại đang mắc lỗi gì (nhồi nhét, thiếu khoảng thở, sai điểm rơi thị giác...); đề xuất sắp xếp lại theo Quy tắc 1/3 — chủ thể, văn bản, CTA đặt ở đâu; chỉ ra 1-2 phần tử nên xóa để tạo khoảng thở, dưới 4 câu.`,
 
       platform_specs: `${callName} muốn biết thông số kỹ thuật chuẩn cho kênh đang chạy. ${context}
-Hãy cung cấp bảng thông số gọn gàng:
-- Kích thước ảnh chuẩn (px)
-- Tỷ lệ khung hình
-- Giới hạn mật độ chữ (nếu có)
-- Vùng an toàn (safe-zone) cần chừa ra
-- Thời gian tối ưu hiển thị (nếu là video/story)
-Sau đó hỏi ${callName} có muốn mình tạo Prompt AI để vẽ lại ảnh đúng chuẩn kênh không.`
+Hãy cung cấp gọn gàng: kích thước ảnh chuẩn (px), tỷ lệ khung hình, giới hạn mật độ chữ nếu có, vùng an toàn cần chừa, và thời gian tối ưu hiển thị nếu là video/story.`
     };
 
     return prompts[actionType] || null;

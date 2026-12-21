@@ -38,9 +38,9 @@ const ApiService = {
   },
 
   /**
-   * Wrapper fetch có AbortController timeout để tránh treo kết nối vô hạn
+   * Wrapper fetch có AbortController timeout (mặc định 15s để fallback nhanh khi model treo)
    */
-  async fetchWithTimeout(url, options = {}, timeoutMs = 30000) {
+  async fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
     if (typeof AbortController === 'undefined') {
       return fetch(url, options);
     }
@@ -104,16 +104,18 @@ const ApiService = {
   },
 
   /**
-   * Hàm gọi với cơ chế thử lại (Retry with Exponential Backoff)
+   * Hàm gọi với cơ chế thử lại (Retry with Exponential Backoff).
+   * Nếu lỗi là quá tải/high demand/503/timeout → chuyển thẳng sang model dự phòng ngay, không chờ lặp vô ích!
    */
-  async executeWithRetry(fn, maxRetries = 2, baseDelayMs = 700) {
+  async executeWithRetry(fn, maxRetries = 2, baseDelayMs = 600) {
     let attempt = 0;
     while (attempt <= maxRetries) {
       try {
         return await fn();
       } catch (err) {
         attempt++;
-        if (attempt > maxRetries) throw err;
+        const isNonRetryable = /high demand|503|overloaded|Hết thời gian chờ|no longer available|not found|not supported|API key not valid|404|401|403/i.test(err.message || '');
+        if (isNonRetryable || attempt > maxRetries) throw err;
         const delay = baseDelayMs * Math.pow(2, attempt - 1);
         console.warn(`[API Retry] Lần ${attempt}/${maxRetries} thất bại. Chờ ${delay}ms thử lại... Lỗi: ${err.message}`);
         await new Promise(r => setTimeout(r, delay));
@@ -226,7 +228,14 @@ const ApiService = {
 
     const contents = [];
 
-    if (activeImageData) {
+    if (Array.isArray(activeImageData)) {
+      const parts = [{ text: systemPrompt + '\n' + ComparisonContext.describe(activeImageData) }];
+      activeImageData.forEach((img, i) => {
+        parts.push({ text: 'Ảnh ' + String.fromCharCode(65 + i) });
+        parts.push({ inline_data: { mime_type: img.mimeType || 'image/jpeg', data: img.base64 } });
+      });
+      contents.push({ role: 'user', parts });
+    } else if (activeImageData) {
       const firstTurnParts = [
         { text: `${systemPrompt}\n\nBức ảnh quảng cáo người dùng đã tải lên:` },
         { inline_data: { mime_type: activeImageData.mimeType, data: activeImageData.base64 } }
@@ -396,7 +405,14 @@ const ApiService = {
     const startTime = performance.now();
     const messages = [{ role: 'system', content: systemPrompt }];
 
-    if (activeImageData) {
+    if (Array.isArray(activeImageData)) {
+      const content = [{ type: 'text', text: ComparisonContext.describe(activeImageData) }];
+      activeImageData.forEach((img, i) => {
+        content.push({ type: 'text', text: 'Ảnh ' + String.fromCharCode(65 + i) });
+        content.push({ type: 'image_url', image_url: { url: `data:${img.mimeType || 'image/jpeg'};base64,${img.base64}` } });
+      });
+      messages.push({ role: 'user', content });
+    } else if (activeImageData) {
       messages.push({
         role: 'user',
         content: [
@@ -455,9 +471,27 @@ const ApiService = {
   },
 
   // ===========================================================================
-  // 5. HÀM ĐIỀU PHỐI VISION: TỰ ĐỘNG CHỌN GEMINI HOẶC OPENAI THEO ĐỊNH DẠNG KEY
+  // 5. HÀM ĐIỀU PHỐI VISION & SERVER GATEWAY FALLBACK
   // ===========================================================================
+  async _callGateway(endpoint, payload) {
+    const resp = await this.fetchWithTimeout(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }, 25000);
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(json.error || `Gateway HTTP ${resp.status}`);
+    }
+    return json.result || '';
+  },
+
   async analyzeImage({ apiKey, base64, mimeType, prompt, systemPrompt }) {
+    if (!apiKey) {
+      return this._callGateway('/api/analyze', {
+        image: base64, mimeType, systemPrompt, userText: prompt
+      });
+    }
     if (apiKey.startsWith('sk-')) {
       return this.callOpenAiVisionApi(apiKey, base64, mimeType, prompt, systemPrompt);
     }
@@ -481,6 +515,14 @@ const ApiService = {
     }
 
     const startTime = performance.now();
+
+    if (!apiKey) {
+      return this._callGateway('/api/analyze', {
+        images: images.map(img => ({ base64: img.base64, mimeType: img.mimeType || 'image/jpeg' })),
+        systemPrompt,
+        userText: prompt
+      });
+    }
 
     if (apiKey.startsWith('sk-')) {
       const contentParts = [{ type: 'text', text: prompt }];
@@ -568,6 +610,11 @@ const ApiService = {
   // 6. HÀM ĐIỀU PHỐI CHAT TIẾP NỐI
   // ===========================================================================
   async chatNextTurn({ apiKey, text, systemPrompt, conversationHistory, activeImageData }) {
+    if (!apiKey) {
+      return this._callGateway('/api/analyze/chat', {
+        newText: text, systemPrompt, conversationHistory, activeImageData
+      });
+    }
     if (apiKey.startsWith('sk-')) {
       return this.callOpenAiMultiTurnChat(apiKey, text, systemPrompt, conversationHistory, activeImageData);
     }

@@ -1,13 +1,8 @@
 /**
  * =============================================================================
- * ADVISION AI - BỘ ĐIỀU PHỐI HỆ THỐNG TRUNG TÂM (MAIN CONTROLLER)
+ * ADVISION AI - BỘ ĐIỀU PHỐI TRUNG TÂM (MAIN CONTROLLER)
  * =============================================================================
- * Kết nối các mô-đun:
- * - AdvConfig: Cấu hình hệ thống & khóa API
- * - RulesService: 22 quy chuẩn thẩm định thị giác
- * - PersonaPrompt: Nhân cách Cố vấn Hoàng An & Prompt tri thức 16 PDF
- * - ApiService: Cổng giao tiếp Vision AI (Gemini & OpenAI)
- * - UIController: Quản lý hiển thị, streaming chữ, modal & xem trước ảnh
+ * Kết nối các mô-đun: AdvConfig, RulesService, PersonaPrompt, ApiService, UIController
  */
 
 const AppController = {
@@ -27,21 +22,11 @@ const AppController = {
     attachedImages: [],
     activeImageData: null,
     conversationHistory: [],
-    /**
-     * STATE MACHINE - 6 VÒNG HỘI THOẠI (Theo kịch bản Art Director)
-     * -------------------------------------------------------------------
-     * 'idle'           → Vòng 1: Chào hỏi, chưa biết tên
-     * 'onboarding'     → Vòng 1: Đã biết tên, đang hỏi ngành hàng
-     * 'briefing'       → Vòng 2: Đã biết ngành, đang hỏi kênh + mục tiêu
-     * 'awaiting_image' → Vòng 2 done: Đã có đủ brief, mời gửi ảnh
-     * 'image_overview' → Vòng 3: Đã nhận ảnh, hiển thị đánh giá 2 giây đầu
-     * 'deep_dive'      → Vòng 4: Phân tích hạt sạn / điểm sáng chi tiết
-     * 'actionable'     → Vòng 5: Hướng dẫn fix cụ thể (màu CTA, typography...)
-     * 'done'           → Vòng 6: Đã tạo Prompt AI tái thiết kế
-     */
+    // Trạng thái phiên: 'idle' (chưa có ảnh), 'image_overview' (đã có ảnh), 'deep_dive', 'actionable'
     conversationStage: 'idle',
     // Gắn toàn bộ danh sách ảnh trong phiên hiện tại (phục vụ so sánh A/B đa ảnh)
     sessionImages: [],
+    pendingRedesign: false,
     campaignGoal: (() => { try { return localStorage.getItem('adv_campaign_goal') || ""; } catch(e) { return ""; } })(),
     currentSessionId: 'sess-' + Date.now(),
     lastFailedRequest: null    // Lưu lại request để retry khi lỗi API
@@ -116,10 +101,27 @@ const AppController = {
     UIController.updateApiStatusIndicator(!!key);
     UIController.updateUserBadge(this.state.userName, this.state.userIndustry, this.state.userPlatform);
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
+
     UIController.updateInputPlaceholder(
       this.state.userName, this.state.userIndustry, callName,
       this.state.attachedImages.length, this.state.conversationStage
     );
+
+    // Hiển thị/ẩn thanh gợi ý cài đặt API Key trong toolbar nhập liệu
+    const noKeyBar = document.getElementById('no-key-hint-bar');
+    if (noKeyBar) {
+      if (!key) {
+        noKeyBar.classList.remove('hidden');
+        // Gắn sự kiện cho nút inline một lần duy nhất
+        const inlineBtn = document.getElementById('btn-inline-setup-key');
+        if (inlineBtn && !inlineBtn.dataset.bound) {
+          inlineBtn.dataset.bound = '1';
+          inlineBtn.addEventListener('click', () => window.AppRouter.navigate('/settings/api'));
+        }
+      } else {
+        noKeyBar.classList.add('hidden');
+      }
+    }
   },
 
   // Lời chào mở đầu (đa dạng ngẫu nhiên tự nhiên + Adaptive Delay)
@@ -135,6 +137,29 @@ const AppController = {
           "Bạn đang chuẩn bị triển khai chiến dịch cho sản phẩm hoặc ngành hàng nào vậy?"
         ];
     await UIController.streamLines(greetingLines);
+
+    // Hiển thị gợi ý cài đặt API Key nếu chưa cài (giúp người dùng mới không bị kẹt)
+    const key = AdvConfig.getEffectiveApiKey();
+    if (!key) {
+      const keyHintHtml = `
+        <div class="my-3 mx-auto max-w-lg">
+          <div class="flex items-start gap-3 p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50">
+            <span class="text-amber-500 mt-0.5 shrink-0"><i class="fa-solid fa-key text-sm"></i></span>
+            <div class="flex-1 min-w-0">
+              <p class="text-xs font-semibold text-amber-900 dark:text-amber-200 mb-1">Cần cài đặt API Key để phân tích ảnh</p>
+              <p class="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">Bạn cần một mã Gemini API Key miễn phí để AI hoạt động. Lấy mã tại <a href="https://aistudio.google.com/app/apikey" target="_blank" class="underline font-semibold">Google AI Studio</a>, rồi dán vào mục <strong>Cài đặt API Key</strong> trong menu góc dưới bên trái.</p>
+              <button type="button" id="btn-setup-api-key-hint" class="mt-2 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-semibold transition-all shadow-sm">
+                <i class="fa-solid fa-sliders mr-1"></i>Mở cài đặt API Key ngay
+              </button>
+            </div>
+          </div>
+        </div>`;
+      UIController.appendRawHtml(keyHintHtml);
+      // Gắn sự kiện cho nút trong banner
+      document.getElementById('btn-setup-api-key-hint')?.addEventListener('click', () => {
+        window.AppRouter.navigate('/settings/api');
+      });
+    }
   },
 
   /**
@@ -175,8 +200,13 @@ const AppController = {
           alert('Mã API Key không đúng định dạng (Gemini thường bắt đầu bằng AIza..., OpenAI bắt đầu bằng sk-...).');
           return;
         }
-        localStorage.setItem(AdvConfig.STORAGE_KEYS.API_KEY, key);
+        if (key) {
+          localStorage.setItem(AdvConfig.STORAGE_KEYS.API_KEY, key);
+        } else {
+          localStorage.removeItem(AdvConfig.STORAGE_KEYS.API_KEY);
+        }
         if (apiModal) apiModal.classList.add('hidden');
+        window.AppRouter.navigate('/', { replace: true });
         this.updateSystemStatus();
         const toast = document.createElement('div');
         toast.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#181816] text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg z-[9999] border border-[#2C2B27]';
@@ -323,7 +353,18 @@ const AppController = {
 
   // Kích hoạt phản hồi nhanh từ các nút gợi ý (hỗ trợ cả topic key lẫn free text)
   triggerQuickAction(actionKey) {
-    if (actionKey === '__retry__') return;
+    if (actionKey === '__retry__') return; // legacy, không dùng nữa
+
+    // Xử lý nút Thử lại động (ID bắt đầu bằng "retry-btn-")
+    if (actionKey && actionKey.startsWith('retry-btn-')) {
+      const retryFn = this._pendingRetryActions && this._pendingRetryActions[actionKey];
+      if (typeof retryFn === 'function') {
+        delete this._pendingRetryActions[actionKey];
+        retryFn();
+      }
+      return;
+    }
+
     if (actionKey === '__attach__') {
       const fileInput = UIController.elements.fileInput;
       if (fileInput) fileInput.click();
@@ -334,7 +375,7 @@ const AppController = {
 
     // Industry quick actions (Vòng 1 Onboarding)
     const industryMap = {
-      'industry_fnb':     'Mình đang chuẩn bị chạy ads cho quán gà rán',
+      'industry_fnb':     'Mình đang chuẩn bị chạy ads cho ngành đồ ăn thức uống',
       'industry_fashion': 'Mình đang chuẩn bị chạy ads thời trang',
       'industry_beauty':  'Mình đang chuẩn bị chạy ads mỹ phẩm làm đẹp',
       'industry_tech':    'Mình đang chuẩn bị chạy ads sản phẩm công nghệ'
@@ -348,7 +389,7 @@ const AppController = {
     // Briefing quick actions: chọn kênh phân phối & mục tiêu
     const briefingPlatformMap = {
       'briefing_fb_sales':   'Mình chạy Facebook Feed, ảnh vuông, muốn đẩy mạnh ưu đãi combo giảm 30% để khách bấm đặt hàng luôn.',
-      'briefing_fb_launch':  'Mình chạy Facebook Feed 1:1, mục tiêu khai trương quán mới',
+      'briefing_fb_launch':  'Mình chạy Facebook Feed 1:1, mục tiêu ra mắt sản phẩm mới',
       'briefing_fb_feed':    'Mình chạy Facebook Feed, ảnh vuông 1:1',
       'briefing_ig_story':   'Mình chạy Instagram Story 9:16',
       'briefing_tiktok':     'Mình chạy TikTok 9:16 dạng video ngắn ưu đãi',
@@ -403,24 +444,33 @@ const AppController = {
 
   // Hiển thị lỗi API với nút Thử lại trực quan
   showApiError(errorMsg, retryFn) {
+    const isMissingKey = /chưa cấu hình API Key|API key not valid|API_KEY_INVALID/i.test(errorMsg || '');
+    if (isMissingKey && UIController.elements.apiModal) {
+      UIController.elements.apiModal.classList.remove('hidden');
+    }
     const isHighDemand = /high demand|spikes in demand|503|overloaded|quota|resource exhausted/i.test(errorMsg);
-    const lines = isHighDemand ? [
-      "Hệ thống máy chủ AI của Google đang có lượng truy cập tăng đột biến (Spikes in demand).",
-      "Hiện tượng này thường chỉ kéo dài khoảng vài giây. Bạn chờ một chút rồi bấm nút bên dưới để mình tiếp tục thẩm định nhé!"
+    const isTimeout = /Hết thời gian chờ/i.test(errorMsg);
+    const lines = isMissingKey ? [
+      "Hệ thống chưa có mã **API Key** kết nối AI hợp lệ.",
+      "Bạn hãy nhập khóa API trong cửa sổ vừa mở (lấy miễn phí tại Google AI Studio) rồi bấm **Thử lại ngay** nhé!"
+    ] : isHighDemand ? [
+      "Máy chủ AI của Google đang có lượng truy cập tăng đột biến.",
+      "Hiện tượng này thường chỉ kéo dài vài giây. Bạn chờ một chút rồi bấm nút bên dưới để mình tiếp tục nhé!"
+    ] : isTimeout ? [
+      "Kết nối tới AI mất quá nhiều thời gian, có thể do mạng chậm hoặc máy chủ bận.",
+      "Bạn thử lại ngay hoặc kiểm tra kết nối mạng nhé."
     ] : [
-      `Mình gặp chút gián đoạn kết nối khi xử lý yêu cầu (${errorMsg}).`,
-      `Bạn vui lòng kiểm tra lại kết nối mạng hoặc mã API Key, rồi bấm Thử lại giúp mình nhé.`
+      "Mình gặp chút gián đoạn kết nối khi xử lý yêu cầu.",
+      "Bạn vui lòng kiểm tra lại kết nối mạng hoặc mã API Key, rồi bấm Thử lại giúp mình nhé."
     ];
-    const actions = [{ text: '🔄 Thử lại ngay', action: '__retry__' }];
-    UIController.streamLines(lines, actions).then(() => {
-      // Gắn hàm retry vào button
-      const retryButtons = document.querySelectorAll('[onclick*="__retry__"]');
-      retryButtons.forEach(btn => {
-        btn.onclick = (e) => {
-          e.preventDefault();
-          retryFn && retryFn();
-        };
-      });
+
+    // Tạo ID duy nhất cho nút Thử lại để gắn hàm retry đúng
+    const retryId = 'retry-btn-' + Date.now();
+    const retryActions = [{ text: '🔄 Thử lại ngay', action: retryId }];
+    UIController.streamLines(lines, retryActions).then(() => {
+      // Lưu hàm retry tạm vào AppController để triggerQuickAction tìm ra
+      AppController._pendingRetryActions = AppController._pendingRetryActions || {};
+      AppController._pendingRetryActions[retryId] = retryFn;
     });
   },
 
@@ -461,11 +511,73 @@ const AppController = {
     );
   },
 
+  async showRedesignGuide({ alreadyShown = false, userText = '', imageSpecified = false } = {}) {
+    if (!alreadyShown) UIController.appendUserMessage('Tạo hướng dẫn chỉnh ảnh', []);
+    const img = this.state.activeImageData;
+    if (!img) {
+      await UIController.streamLines(['Bạn gửi ảnh cần chỉnh trước nhé. Mình sẽ giúp chuẩn bị yêu cầu chỉnh sửa từ ảnh đó.']);
+      return;
+    }
+    if (this.state.sessionImages.length > 1 && !imageSpecified) {
+      this.state.pendingRedesign = true;
+      await UIController.streamLines(['Bạn muốn chỉnh ảnh A hay ảnh B? Bạn có thể nhắn “tạo prompt cho ảnh A” nhé.']);
+      return;
+    }
+    this.state.pendingRedesign = false;
+    const prompt = RedesignGenerator.generateEditingBrief({
+      regions: img.visualRegions || [],
+      aspectRatio: img.features?.ratioKey || '',
+      notes: userText,
+      suggestions: (this.state.sessionImages.length > 1 ? '' : (this.state.conversationHistory.slice().reverse().find(turn => turn.role === 'model')?.text || ''))
+        .split('\n').map(line => line.trim())
+        .filter(line => /(?:tăng|giảm|đổi|dời|nới|căn|chỉnh|bớt|làm rõ)/iu.test(line))
+    });
+    const canSuggestCanva = /chữ|logo|màu|bố cục|tiêu đề|khoảng cách/iu.test(
+      userText + ' ' + (img.visualRegions || []).map(r => r.issue + ' ' + r.fix).join(' ')
+    );
+    const intro = (canSuggestCanva ? 'Nếu cần giữ chữ và logo chính xác, bạn có thể chỉnh trực tiếp trong Canva. ' : '') +
+      'Mình đã chuẩn bị yêu cầu để bạn thử chỉnh bằng ChatGPT. Sau khi tạo, bạn nên so sánh lại với ảnh gốc nhé.';
+    await UIController.streamLines([intro]);
+    const id = 'edit-guide-' + Date.now();
+    const safePrompt = UIController.escapeHtml(prompt);
+    const validImage = /^image\/(?:jpeg|jpg|png|webp)$/i.test(img.mimeType || '') && /^[A-Za-z0-9+/=]+$/.test(img.base64 || '');
+    const download = validImage
+      ? `<a class="underline text-sm" download="anh-quang-cao.${img.mimeType.includes('png') ? 'png' : img.mimeType.includes('webp') ? 'webp' : 'jpg'}" href="data:${img.mimeType};base64,${img.base64}">Tải ảnh đã gửi</a>`
+      : '';
+    UIController.appendRawHtml(`<section id="${id}" class="my-3 p-4 rounded-2xl border border-claudeBorder dark:border-claudeDarkBorder max-w-xl">
+      <p class="font-semibold text-sm mb-2">Hướng dẫn chỉnh ảnh</p>
+      <p class="text-sm mb-2">Sao chép yêu cầu dưới đây, tải ảnh đã gửi rồi mở ChatGPT. Đính kèm ảnh, dán yêu cầu và gửi.</p>
+      <pre class="text-sm whitespace-pre-wrap p-3 rounded-lg bg-[#FAF9F5] dark:bg-[#181816] select-all">${safePrompt}</pre>
+      <div class="flex flex-wrap gap-3 items-center mt-3">
+        <button type="button" data-copy class="px-3 py-2 rounded-lg bg-claudeCoral text-white text-sm">Sao chép yêu cầu</button>
+        ${download}
+        <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" class="underline text-sm">Mở ChatGPT</a>
+        ${canSuggestCanva ? '<a href="https://www.canva.com/" target="_blank" rel="noopener noreferrer" class="underline text-sm">Mở Canva</a>' : ''}
+      </div><p data-status class="text-xs mt-2" role="status"></p>
+    </section>`);
+    const card = document.getElementById(id);
+    card?.querySelector('[data-copy]')?.addEventListener('click', async () => {
+      const status = card.querySelector('[data-status]');
+      try {
+        await navigator.clipboard.writeText(prompt);
+        status.textContent = 'Đã sao chép yêu cầu.';
+      } catch (_) {
+        status.textContent = 'Chưa sao chép được. Bạn có thể chọn và sao chép phần văn bản bên trên.';
+      }
+    });
+    this.state.conversationHistory.push({ role: 'user', text: userText || 'Tạo hướng dẫn chỉnh ảnh' });
+    this.state.conversationHistory.push({ role: 'model', text: intro + '\n\n' + prompt });
+    this._persistCurrentSession();
+  },
+
   // Xử lý khi người dùng chọn một topic cụ thể từ quick actions
-  async handleFollowUpTopic(topic) {
+  async handleFollowUpTopic(topic, options = {}) {
     if (UIController.isAiTyping) return;
+    if (topic === 'redesign_prompt') {
+      await this.showRedesignGuide(options);
+      return;
+    }
     const apiKey = AdvConfig.getEffectiveApiKey();
-    if (!apiKey) return;
 
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
     const followUpText = PersonaPrompt.buildFollowUpPrompt(callName, topic);
@@ -501,13 +613,14 @@ const AppController = {
     }
 
     UIController.hideTypingIndicator();
-    this.state.conversationHistory.push({ role: 'user', text: followUpText });
+    this.state.conversationHistory.push({ role: 'user', text: topicLabels[topic] || topic });
     this.state.conversationHistory.push({ role: 'model', text: apiResponse });
     this.state.conversationStage = 'deep_dive';
 
     const lines = apiResponse.split('\n')
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
     await UIController.streamLines(lines, this.getNextActionsForTopic(topic));
+
     this._persistCurrentSession(topicLabels[topic] || topic);
   },
 
@@ -567,7 +680,6 @@ const AppController = {
   async handleActionableFix(actionType) {
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
-    if (!apiKey) return;
 
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
     const systemPrompt = PersonaPrompt.getSystemPrompt(callName, this.state.userIndustry, this.state.userPlatform);
@@ -599,7 +711,7 @@ const AppController = {
     }
 
     UIController.hideTypingIndicator();
-    this.state.conversationHistory.push({ role: 'user', text: fixPrompt });
+    this.state.conversationHistory.push({ role: 'user', text: actionLabels[actionType] || actionType });
     this.state.conversationHistory.push({ role: 'model', text: apiResponse });
     this.state.conversationStage = 'actionable';
 
@@ -623,10 +735,6 @@ const AppController = {
   async handleRubricScore() {
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
-    if (!apiKey) {
-      if (window.SidebarController) window.SidebarController.openApiKeyModal();
-      return;
-    }
 
     const img = this.state.activeImageData;
     if (!img || !img.base64) {
@@ -694,6 +802,10 @@ const AppController = {
         }
       } catch (e) { }
 
+      this.state.conversationHistory.push({ role: 'user', text: '📊 Chấm điểm định lượng theo Rubric 6 tiêu chí' });
+      this.state.conversationHistory.push({ role: 'model', text: lines.join('\n') });
+      this._persistCurrentSession();
+
       const nextActions = [
         { text: '🔴 Hạt sạn cản trở chuyển đổi', action: 'weaknesses' },
         { text: '🎨 Hướng dẫn chỉnh màu nút CTA', action: 'fix_cta_color' },
@@ -716,21 +828,20 @@ const AppController = {
   // ===========================================================================
   // SO SÁNH ĐỐI ĐẦU A/B GIỮA CÁC ẢNH (A/B TESTING MODE)
   // ===========================================================================
-  async handleCompareAB() {
+  async handleCompareAB({ alreadyShown = false, userText = '' } = {}) {
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
-    if (!apiKey) {
-      if (window.SidebarController) window.SidebarController.openApiKeyModal();
-      return;
-    }
 
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
-    UIController.appendUserMessage("⚖️ So sánh đối đầu A/B giữa các hình ảnh", []);
-    UIController.showTypingIndicator("Đang phân tích đối chứng A/B thị giác...");
-
     const imgs = (this.state.sessionImages && this.state.sessionImages.length > 1)
       ? this.state.sessionImages
       : (this.state.activeImageData ? [this.state.activeImageData] : []);
+    if (imgs.length < 2) {
+      await UIController.streamLines(['Bạn gửi thêm một ảnh để mình so sánh nhé.']);
+      return;
+    }
+    if (!alreadyShown) UIController.appendUserMessage(userText || 'So sánh hai ảnh', []);
+    UIController.showTypingIndicator('Đang so sánh các ảnh...');
 
     // Tổng hợp số liệu đo đạc cục bộ cho từng ảnh để VLM đối chiếu khách quan
     const telemetryBlock = imgs.map((im, idx) => {
@@ -739,20 +850,25 @@ const AppController = {
       return `- Ảnh ${idx + 1} (${im.fileName || 'Mẫu'}): WCAG ${f.wcag?.contrastRatio}, Chữ ~${f.textDensity?.estimatedPercent}%, Tâm nhìn ${f.saliency?.zoneLabel || 'Trung tâm'}`;
     }).join('\n');
 
-    const promptText = `Hãy so sánh đối đầu A/B giữa ${imgs.length} hình ảnh quảng cáo được đính kèm theo đúng thứ tự (Ảnh 1, Ảnh 2...).
+    const promptText = `Hãy so sánh ${imgs.length} hình ảnh quảng cáo theo đúng thứ tự.
+${ComparisonContext.describe(imgs)}
+Ngành đã xác nhận: ${this.state.userIndustry || 'chưa rõ'}. Kênh: ${this.state.userPlatform || 'chưa rõ'}. Mục tiêu: ${this.state.campaignGoal || 'chưa rõ'}.
+Chỉ nhận xét những gì nhìn thấy ở từng ảnh. Nếu thiếu mục tiêu, nêu giả định hoặc hỏi ngắn gọn. Không suy đoán CTR thực tế.
 
 [SỐ LIỆU ĐO ĐẠC THỊ GIÁC CỤC BỘ]:
 ${telemetryBlock}
 
 Đánh giá chi tiết trên 4 tiêu chí cốt lõi:
 1. Sức hút thị giác trong 2 giây đầu (Bức nào giật mắt tốt hơn?)
-2. Độ rõ ràng thông điệp và ưu đãi chính (Bức nào truyền tải nhanh hơn?)
+2. Độ rõ ràng thông điệp chính (Bức nào truyền tải rõ hơn?)
 3. Điểm rơi và độ tương phản nút CTA (Bức nào kích thích bấm mua hơn?)
 4. Phân cấp chữ và khoảng thở bố cục (Bức nào thoáng mắt và chuyên nghiệp hơn?)
 
 KẾT LUẬN:
-- Chọn rõ ràng 1 bức ảnh chiến thắng (Winner: Ảnh 1 hay Ảnh 2) và giải thích tại sao nó sẽ mang lại tỷ lệ chuyển đổi (CTR) cao hơn dựa trên cả thị giác lẫn số liệu WCAG/Saliency.
-- Nêu 2 hành động cụ thể để hoàn thiện bức ảnh chiến thắng trước khi bấm chạy chiến dịch.`;
+- Nêu điểm mạnh và điểm cần sửa của từng ảnh theo cùng tiêu chí.
+- Nghiêng về ảnh phù hợp hơn với mục tiêu nếu có đủ căn cứ. Cho phép hòa hoặc chưa đủ thông tin.
+- Đề xuất tối đa 2 chỉnh sửa cụ thể, ghi rõ ảnh cần sửa. Dùng tên ảnh A, B nhất quán.
+${ComparisonContext.regionInstruction()}`;
 
     let apiResponse = '';
     try {
@@ -762,13 +878,19 @@ KẾT LUẬN:
               apiKey,
               images: imgs,
               prompt: promptText,
-              systemPrompt: this._buildVisionSystemPromptWithRag(callName, imgs[0].features, 'so sánh A/B')
+              systemPrompt: this._buildVisionSystemPromptWithRag(callName, imgs[0].features, 'so sánh A/B') +
+                '\nQuy chuẩn bổ sung theo từng ảnh (chỉ áp dụng khi phù hợp):\n' +
+                imgs.slice(1).map((img, i) => 'Ảnh ' + String.fromCharCode(66 + i) + '\n' +
+                  (window.RulesService?.buildRagContext({
+                    features: img.features, userQuery: 'so sánh A/B',
+                    platform: this.state.userPlatform, campaignGoal: this.state.campaignGoal
+                  }, 4) || '')).join('\n')
             })
           : ApiService.chatNextTurn({
               apiKey,
               text: promptText,
               systemPrompt: PersonaPrompt.getSystemPrompt(callName, this.state.userIndustry, this.state.userPlatform),
-              conversationHistory: this.state.conversationHistory,
+              conversationHistory: this.state.conversationHistory.slice(-16),
               activeImageData: this.state.activeImageData
             })
       ));
@@ -779,31 +901,30 @@ KẾT LUẬN:
     }
 
     UIController.hideTypingIndicator();
-    this.state.conversationHistory.push({ role: 'user', text: promptText });
+    const parsed = ComparisonContext.extractRegions(apiResponse, imgs.length);
+    apiResponse = parsed.text;
+    imgs.forEach((img, index) => {
+      img.visualRegions = parsed.regions.filter(r => r.index === index).map(r => ({ ...r, index: 0 }));
+    });
+    this.state.sessionImages = imgs;
+    this.state.conversationHistory.push({ role: 'user', text: userText || 'So sánh các ảnh đã gửi' });
     this.state.conversationHistory.push({ role: 'model', text: apiResponse });
 
     const lines = apiResponse.split('\n')
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
 
-    const nextActions = [
-      { text: '🔴 Hạt sạn cản trở chuyển đổi', action: 'weaknesses' },
-      { text: '🎨 Chỉnh màu nút CTA', action: 'fix_cta_color' }
-    ];
-
-    await UIController.streamLines(lines, nextActions);
+    await UIController.streamLines(lines);
+    const regionHtml = ComparisonContext.renderRegions(parsed.regions, imgs);
+    if (regionHtml && UIController.appendRawHtml) UIController.appendRawHtml(regionHtml);
     this._persistCurrentSession();
   },
 
   // ===========================================================================
   // TỔNG HỢP VÀ XUẤT BÁO CÁO THẨM ĐỊNH THỊ GIÁC QUA HỘI THOẠI
   // ===========================================================================
-  async handleConversationalReport() {
+  async handleConversationalReport({ imageOnly = false } = {}) {
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
-    if (!apiKey) {
-      if (window.SidebarController) window.SidebarController.openApiKeyModal();
-      return;
-    }
 
     const img = this.state.activeImageData;
     if (!img) {
@@ -814,15 +935,19 @@ KẾT LUẬN:
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
     UIController.showTypingIndicator("Nguyễn Hoàng An đang tổng hợp Báo cáo Thẩm định Thị giác...");
 
-    const promptText = `Người dùng yêu cầu: "Xuất báo cáo thẩm định cho bức ảnh quảng cáo này."
+    const comparisonImages = !imageOnly && this.state.sessionImages.length > 1 ? this.state.sessionImages : null;
+    const promptText = comparisonImages
+      ? `Tổng hợp báo cáo so sánh các ảnh đã gửi. ${ComparisonContext.describe(comparisonImages)}
+Nêu điểm mạnh, điểm cần sửa của từng ảnh theo cùng tiêu chí và mục tiêu đã biết. Nêu lựa chọn có điều kiện hoặc kết luận chưa đủ dữ liệu. Đề xuất các chỉnh sửa cụ thể cho từng ảnh. Không bịa số đo hay tỷ lệ chuyển đổi.`
+      : `Người dùng yêu cầu: "Xuất báo cáo thẩm định cho bức ảnh quảng cáo này."
 Hãy tổng hợp một Báo cáo Thẩm định Thị giác Chuyên sâu có cấu trúc mạch lạc:
 1. TỔNG QUAN CHIẾN DỊCH & THỊ GIÁC:
    - Ngành hàng và kênh phân phối dự kiến.
    - Điểm số đánh giá tổng thể (thang 1-10) và mức độ sẵn sàng chạy ads.
 2. PHÂN TÍCH CHỈ SỐ KỸ THUẬT CỐT LÕI:
    - Phối màu & Tỷ lệ 60-30-10 (Nền - Nhận diện - Điểm nhấn CTA).
-   - Độ tương phản chữ và nút CTA theo chuẩn WCAG 2.1 (Đạt/Chưa đạt).
-   - Mật độ văn bản (Text Density < 20% theo quy chuẩn Meta/TikTok).
+   - Nêu độ tương phản nếu có dữ liệu vùng chữ và nền phù hợp.
+   - Mật độ văn bản chỉ là ước lượng nếu chưa có kết quả OCR.
 3. 3 ĐIỂM NGHẼN CHUYỂN ĐỔI CHÍNH (CẦN KHẮC PHỤC NGAY).
 4. KẾ HOẠCH HÀNH ĐỘNG 3 BƯỚC (ACTION PLAN CHO DESIGNER).
 5. KẾT LUẬN & KHUYẾN NGHỊ CUỐI CÙNG.
@@ -836,11 +961,11 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
         text: promptText,
         systemPrompt: this._buildVisionSystemPromptWithRag(callName, img.features, "báo cáo thẩm định"),
         conversationHistory: this.state.conversationHistory,
-        activeImageData: this.state.activeImageData
+        activeImageData: comparisonImages || this.state.activeImageData
       }));
     } catch (err) {
       UIController.hideTypingIndicator();
-      this.showApiError(err.message, () => this.handleConversationalReport());
+      this.showApiError(err.message, () => this.handleConversationalReport({ imageOnly }));
       return;
     }
 
@@ -875,6 +1000,7 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
     if (UIController.appendRawHtml) {
       UIController.appendRawHtml(reportActionHtml);
     }
+    this._persistCurrentSession('Xuất báo cáo thẩm định');
   },
 
   // ===========================================================================
@@ -913,13 +1039,6 @@ Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, g
     }
 
     const apiKey = AdvConfig.getEffectiveApiKey();
-    if (!apiKey) {
-      UIController.hideTypingIndicator();
-      await UIController.streamLines([
-        `Mình đã tạo xong bản mô phỏng tối ưu cho ${callName} ở phía trên (WCAG đổi từ ${optResult.delta.wcagBefore.toFixed(1)}:1 sang ${optResult.delta.wcagAfter.toFixed(1)}:1).`
-      ]);
-      return;
-    }
 
     // Gọi VLM đánh giá lại bản sau tối ưu (Vòng 2)
     const reEvalPrompt = `Đây là hình ảnh SAU KHI chạy Vòng lặp Tối ưu tự động (${optResult.appliedActions.join(', ')}).
@@ -985,7 +1104,8 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
     // Tự động nhận diện ngữ cảnh (tên, ngành hàng, nền tảng) từ tin nhắn của người dùng
     if (text) {
-      const detected = PersonaPrompt.detectContextFromText(text);
+      const detected = ComparisonContext.contextUpdate(text, PersonaPrompt.detectContextFromText(text),
+        clause => PersonaPrompt.detectContextFromText(clause));
 
       // Chỉ nhận diện tên khi có cấu trúc xưng hô rõ ràng (tránh nhầm từ ngữ ngành hàng thành tên)
       if (detected.userName && !this.state.userName) {
@@ -995,8 +1115,8 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         localStorage.setItem(AdvConfig.STORAGE_KEYS.NAME_VARIATIONS, JSON.stringify(this.state.nameVariations));
       }
 
-      // Nhận diện ngành hàng
-      if (detected.userIndustry && !this.state.userIndustry) {
+      // Nhận diện ngành hàng (cho phép cập nhật nếu người dùng đổi ngành giữa phiên)
+      if (detected.userIndustry) {
         this.state.userIndustry = detected.userIndustry;
         localStorage.setItem(AdvConfig.STORAGE_KEYS.USER_INDUSTRY, this.state.userIndustry);
       }
@@ -1007,27 +1127,28 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         localStorage.setItem('adv_user_platform', this.state.userPlatform);
       }
 
+      // Nhận diện mục tiêu chiến dịch
+      if (detected.campaignGoal) {
+        this.state.campaignGoal = detected.campaignGoal;
+        localStorage.setItem('adv_campaign_goal', this.state.campaignGoal);
+      }
+
       this.updateSystemStatus();
     }
 
     const apiKey = AdvConfig.getEffectiveApiKey();
-    if (!apiKey) {
-      UIController.showTypingIndicator("Đang kiểm tra kết nối...");
-      await UIController.delay(700);
-      UIController.hideTypingIndicator();
-      await UIController.streamLines([
-        "Bạn hãy mở menu tài khoản ở góc dưới thanh bên để cấu hình **API Key** kết nối AI trước nhé."
-      ]);
-      if (UIController.elements.apiModal) UIController.elements.apiModal.classList.remove('hidden');
-      return;
-    }
 
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
+
+    const referencedIndex = ComparisonContext.referencedIndex(text, this.state.sessionImages.length);
+    if (referencedIndex >= 0 && sentImages.length === 0) {
+      this.state.activeImageData = this.state.sessionImages[referencedIndex];
+    }
 
     // Kiểm tra ý định người dùng muốn nhận Báo cáo thẩm định (Conversational Report Request)
     const isReportRequest = /\b(xuất báo cáo|cho mình xin báo cáo|lấy báo cáo|tổng hợp báo cáo|báo cáo thẩm định|tải báo cáo|in báo cáo|file pdf|xuất pdf|báo cáo chi tiết)\b/i.test(text);
     if (isReportRequest && this.state.activeImageData) {
-      await this.handleConversationalReport();
+      await this.handleConversationalReport({ imageOnly: referencedIndex >= 0 });
       return;
     }
 
@@ -1038,7 +1159,43 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
       return;
     }
 
-    // Chọn Prompt phân tầng linh hoạt: có ảnh thì dùng Vision Prompt kèm Agent Planner + RAG, chưa có ảnh thì dùng Conversational Prompt tự nhiên
+    // Kiểm tra ý định chấm điểm Rubric 6 tiêu chí bằng ngôn ngữ tự nhiên
+    const isScoreRequest = /\b(chấm điểm|6 tiêu chí|sáu tiêu chí|bảng điểm|điểm số|rubric)\b/i.test(text);
+    if (isScoreRequest && this.state.activeImageData && sentImages.length === 0) {
+      await this.handleRubricScore();
+      return;
+    }
+
+    // Kiểm tra ý định so sánh A/B khi đang có từ 2 ảnh trở lên trong phiên
+    const isCompareRequest = ComparisonContext.isCompareRequest(text);
+    if (isCompareRequest && this.state.sessionImages && this.state.sessionImages.length > 1 && sentImages.length === 0) {
+      await this.handleCompareAB({ userText: text, alreadyShown: true });
+      return;
+    }
+
+    // Kiểm tra ý định tạo Prompt tái thiết kế bằng ngôn ngữ tự nhiên
+    const isPromptRequest = ComparisonContext.isRedesignRequest(text);
+    if (this.state.pendingRedesign && referencedIndex >= 0 && sentImages.length === 0) {
+      await this.showRedesignGuide({ alreadyShown: true, userText: text, imageSpecified: true });
+      return;
+    }
+    if (isPromptRequest && this.state.activeImageData && sentImages.length === 0) {
+      await this.handleFollowUpTopic('redesign_prompt', { alreadyShown: true, userText: text, imageSpecified: referencedIndex >= 0 });
+      return;
+    }
+
+    if (!this.state.activeImageData && sentImages.length === 0) {
+      const acknowledgement = ComparisonContext.briefAcknowledgement(text, this.state.userIndustry);
+      if (acknowledgement) {
+        this.state.conversationHistory.push({ role: 'user', text });
+        this.state.conversationHistory.push({ role: 'model', text: acknowledgement });
+        await UIController.streamLines([acknowledgement]);
+        this._persistCurrentSession(text);
+        return;
+      }
+    }
+
+    // Chọn Prompt phân tầng linh hoạt theo ảnh và ngữ cảnh hiện tại.
     const systemPrompt = (sentImages.length > 0 || this.state.activeImageData)
       ? this._buildVisionSystemPromptWithRag(
           callName,
@@ -1050,6 +1207,12 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     // BƯỚC 3: NGƯỜI DÙNG GỬI ẢNH -> THẨM ĐỊNH TỪNG ẢNH MỘT
     if (sentImages.length > 0) {
       this.state.sessionImages = [...sentImages];
+      if (sentImages.length === 2 && !/(?:phân tích riêng|xem riêng|từng ảnh|đánh giá riêng)/iu.test(text)) {
+        this.state.activeImageData = sentImages[0];
+        this.state.conversationStage = 'image_overview';
+        await this.handleCompareAB({ alreadyShown: true, userText: text || 'Đã gửi hai ảnh để so sánh.' });
+        return;
+      }
       if (sentImages.length > 1) {
         UIController.showTypingIndicator(`Đang tiếp nhận ${sentImages.length} bức ảnh...`);
         await UIController.delay(600);
@@ -1094,7 +1257,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
           featureSummary,
           this.state.userPlatform,
           this.state.campaignGoal
-        );
+        ) + '\n' + ComparisonContext.regionInstruction();
 
         let apiResponse = "";
         try {
@@ -1119,14 +1282,22 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
                 prompt: userPromptText, systemPrompt: imgSystemPrompt
               });
               UIController.hideTypingIndicator();
-              const retryLines = retryResp.split('\n')
+              const retryParsed = ComparisonContext.extractRegions(retryResp, 1);
+              retryImg.visualRegions = retryParsed.regions;
+              const cleanRetryTurnText = retryText || `Đã gửi hình ảnh quảng cáo (${retryImg.fileName || 'ảnh'}) để thẩm định.`;
+              this.state.conversationHistory.push({ role: 'user', text: cleanRetryTurnText });
+              this.state.conversationHistory.push({ role: 'model', text: retryParsed.text });
+              this.state.conversationStage = 'image_overview';
+              const retryLines = retryParsed.text.split('\n')
                 .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
               await UIController.streamLines(retryLines, [
                 { text: 'Người xem thấy gì trước?', action: 'first_impression' },
                 { text: 'Chỗ nào làm tốt?', action: 'strengths' },
                 { text: 'Chỗ nào chưa ổn?', action: 'weaknesses' }
               ]);
-              this.state.conversationStage = 'image_overview';
+              const retryHtml = ComparisonContext.renderRegions(retryParsed.regions, [retryImg], i);
+              if (retryHtml && UIController.appendRawHtml) UIController.appendRawHtml(retryHtml);
+              this._persistCurrentSession(cleanRetryTurnText);
             } catch (e2) {
               UIController.hideTypingIndicator();
               await UIController.streamLines([`Vẫn gặp lỗi (${e2.message}). Bạn thử kiểm tra API Key nhé.`]);
@@ -1137,6 +1308,9 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
         UIController.hideTypingIndicator();
 
+        const parsedImage = ComparisonContext.extractRegions(apiResponse, 1);
+        apiResponse = parsedImage.text;
+        currentImg.visualRegions = parsedImage.regions;
         const cleanUserTurnText = text || `Đã gửi hình ảnh quảng cáo (${currentImg.fileName || 'ảnh'}) để thẩm định.`;
         this.state.conversationHistory.push({ role: 'user', text: cleanUserTurnText });
         this.state.conversationHistory.push({ role: 'model', text: apiResponse });
@@ -1156,10 +1330,33 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
               { text: '🔴 Hạt sạn cản trở chuyển đổi', action: 'weaknesses' }
             ];
           } else {
-            quickActions = [
-              { text: '🔴 Hạt sạn cản trở chuyển đổi', action: 'weaknesses' },
-              { text: '✨ Điểm sáng làm tốt', action: 'strengths' }
-            ];
+            // Sinh gợi ý thông minh dựa trên telemetry cục bộ của ảnh
+            const tel = currentImg.features?.telemetry;
+            if (tel && !tel.wcag.passed) {
+              // WCAG thất bại → ưu tiên hướng dẫn chỉnh CTA
+              quickActions = [
+                { text: '🎨 Chỉnh màu nút CTA bật sáng', action: 'fix_cta_color' },
+                { text: '🔴 Hạt sạn cản trở chuyển đổi', action: 'weaknesses' }
+              ];
+            } else if (tel && !tel.textDensity.passed) {
+              // Mật độ chữ cao → ưu tiên sắp xếp lại bố cục chữ
+              quickActions = [
+                { text: '✍️ Sắp xếp lại bố cục chữ', action: 'fix_typography' },
+                { text: '🔴 Hạt sạn cản trở chuyển đổi', action: 'weaknesses' }
+              ];
+            } else if (tel && tel.saliency && !tel.saliency.ruleOfThirdsAligned) {
+              // Tâm nhìn lệch khỏi Quy tắc 1/3 → ưu tiên sắp xếp bố cục
+              quickActions = [
+                { text: '📐 Chỉnh lại bố cục tổng thể', action: 'fix_layout' },
+                { text: '✨ Điểm sáng làm tốt', action: 'strengths' }
+              ];
+            } else {
+              // Mặc định khi không có cảnh báo telemetry rõ ràng
+              quickActions = [
+                { text: '🔴 Hạt sạn cản trở chuyển đổi', action: 'weaknesses' },
+                { text: '✨ Điểm sáng làm tốt', action: 'strengths' }
+              ];
+            }
           }
         }
 
@@ -1168,6 +1365,8 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         }
 
         await UIController.streamLines(lines, quickActions);
+        const regionHtml = ComparisonContext.renderRegions(parsedImage.regions, [currentImg], i);
+        if (regionHtml && UIController.appendRawHtml) UIController.appendRawHtml(regionHtml);
         // Cập nhật giai đoạn sau khi hiển thị overview
         if (isLast) {
           this.state.conversationStage = 'image_overview';
@@ -1204,8 +1403,8 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
       try {
         apiResponse = await this._callWithAdaptiveDelay(() => ApiService.chatNextTurn({
           apiKey, text, systemPrompt,
-          conversationHistory: this.state.conversationHistory,
-          activeImageData: this.state.activeImageData
+          conversationHistory: this.state.conversationHistory.slice(-16),
+          activeImageData: ComparisonContext.imagesForChat(this.state.sessionImages, this.state.activeImageData)
         }));
       } catch (err) {
         console.error("Lỗi Chat API:", err);
@@ -1216,12 +1415,15 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
           try {
             const r = await ApiService.chatNextTurn({
               apiKey, text: savedText, systemPrompt,
-              conversationHistory: this.state.conversationHistory,
-              activeImageData: this.state.activeImageData
+              conversationHistory: this.state.conversationHistory.slice(-16),
+              activeImageData: ComparisonContext.imagesForChat(this.state.sessionImages, this.state.activeImageData)
             });
             UIController.hideTypingIndicator();
+            this.state.conversationHistory.push({ role: 'user', text: savedText });
+            this.state.conversationHistory.push({ role: 'model', text: r });
             const rLines = r.split('\n').map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
             await UIController.streamLines(rLines);
+            this._persistCurrentSession(savedText);
           } catch (e2) {
             UIController.hideTypingIndicator();
             await UIController.streamLines([`Vẫn lỗi (${e2.message}). Bạn thử lại sau nhé.`]);
@@ -1305,9 +1507,12 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     // Quy luật 1: Nếu có ảnh -> Lấy tên ảnh làm sạch + ngành hàng
     if (activeImageData && activeImageData.fileName) {
       let name = activeImageData.fileName.replace(/\.[a-zA-Z0-9]+$/, '');
+      // Xóa phần đầu là số, dấu gạch dưới, dấu gạch ngang
       name = name.replace(/^[0-9_\-\s]+/, '');
       name = name.replace(/[\-_]+/g, ' ').trim();
-      if (name.length >= 2 && !/^(image|img|screenshot|unnamed|photo|picture)$/i.test(name)) {
+      // Kiểm tra tên còn ý nghĩa (không phải chuỗi hash hex thuần hoặc tên placeholder)
+      const isHexHash = /^[0-9a-f]{8,}$/i.test(name.replace(/\s/g, ''));
+      if (name.length >= 2 && !isHexHash && !/^(image|img|screenshot|unnamed|photo|picture)$/i.test(name)) {
         name = name.charAt(0).toUpperCase() + name.slice(1);
         const suffix = userIndustry ? ` [${userIndustry}]` : '';
         const full = name + suffix;
@@ -1328,7 +1533,13 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
       }
     }
 
-    // Quy luật 3: Fallback theo ngành hàng hoặc thời gian
+    // Quy luật 3: Nếu có ảnh nhưng tên ảnh là hash → dùng ngành hàng
+    if (activeImageData && userIndustry) {
+      const now = new Date();
+      return `Ảnh ${userIndustry} ${now.getDate()}/${now.getMonth() + 1}`;
+    }
+
+    // Quy luật 4: Fallback theo ngành hàng hoặc thời gian
     if (userIndustry) {
       return `Chiến dịch ${userIndustry}`;
     }
@@ -1341,6 +1552,8 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     this.state.currentSessionId = 'sess-' + Date.now();
     this.state.conversationHistory = [];
     this.state.activeImageData = null;
+    this.state.sessionImages = [];
+    this.state.pendingRedesign = false;
     this.state.attachedImages = [];
     this.state.lastFailedRequest = null;
     this.state.userIndustry = '';
@@ -1369,7 +1582,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     const currentUser = window.SidebarController?.getCurrentUser();
     if (currentUser) {
       this.state.userName = currentUser.name || "";
-      this.state.conversationStage = this.state.userIndustry ? 'awaiting_image' : 'onboarding';
+      this.state.conversationStage = 'idle';
       const callName = (window.PersonaPrompt && PersonaPrompt.getDynamicCallName) 
         ? PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName)
         : (this.state.userName || "bạn");
@@ -1391,6 +1604,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
     this.state.currentSessionId = session.id;
     this.state.activeImageData = session.activeImageData || null;
+    this.state.sessionImages = Array.isArray(session.sessionImages) ? session.sessionImages : [];
     this.state.conversationHistory = session.conversationHistory || [];
     this.state.conversationStage = session.stage || 'image_overview';
 
@@ -1421,21 +1635,30 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     for (let i = 0; i < history.length; i++) {
       const turn = history[i];
       if (turn.role === 'user') {
-        const attached = (i === 0 && this.state.activeImageData)
-          ? [{ dataUrl: `data:${this.state.activeImageData.mimeType};base64,${this.state.activeImageData.base64}`, fileName: this.state.activeImageData.fileName || 'ảnh_quảng_cáo' }]
-          : [];
+        const restored = this.state.sessionImages.length ? this.state.sessionImages
+          : (this.state.activeImageData ? [this.state.activeImageData] : []);
+        const attached = i === 0 ? restored.map(img => ({
+          dataUrl: `data:${img.mimeType};base64,${img.base64}`, fileName: img.fileName || 'ảnh_quảng_cáo'
+        })) : [];
         UIController.appendUserMessage(turn.text, attached);
       } else if (turn.role === 'model') {
         UIController.renderStaticAiMessage(turn.text);
       }
     }
 
+    const restoredImages = this.state.sessionImages.length
+      ? this.state.sessionImages : (this.state.activeImageData ? [this.state.activeImageData] : []);
+    restoredImages.forEach((img, index) => {
+      const html = ComparisonContext.renderRegions(img.visualRegions || [], [img], index);
+      if (html && UIController.appendRawHtml) UIController.appendRawHtml(html);
+    });
+
     // Hiển thị thông báo nhẹ
     const noticeHtml = `
       <div class="my-4 text-center">
         <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-[#E5E2D9]/70 dark:bg-[#2C2B27]/70 text-[#6E6D69] dark:text-[#9A9892] border border-[#E5E2D9] dark:border-[#2C2B27]">
           <i class="fa-solid fa-clock-rotate-left text-[#DA7756]"></i>
-          Đã khôi phục đoạn chat: <strong>${session.title || 'Phiên thẩm định'}</strong>. Bạn có thể tiếp tục nhắn tin trao đổi với Nguyễn Hoàng An!
+          Đã khôi phục đoạn chat: <strong>${UIController.escapeHtml(session.title || 'Phiên thẩm định')}</strong>. Bạn có thể tiếp tục nhắn tin trao đổi với Nguyễn Hoàng An!
         </span>
       </div>
     `;

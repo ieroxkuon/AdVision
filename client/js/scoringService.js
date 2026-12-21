@@ -97,7 +97,7 @@ const ScoringService = {
     return result;
   },
 
-  // Fallback bằng regex nếu JSON parse hoàn toàn thất bại
+  // Fallback bằng regex nếu JSON parse hoàn toàn thất bại (hỗ trợ cả key tiếng Anh lẫn nhãn tiếng Việt)
   _regexFallback(rawText) {
     const result = { scores: {}, total: 0, verdict: '', _fallback: true };
     const scorePattern = /(visual_impact|message_clarity|text_hierarchy|layout_space|brand_identity|cta_effectiveness)[^\d]*(\d+(?:\.\d+)?)/gi;
@@ -110,6 +110,27 @@ const ScoringService = {
       if (this.CRITERIA[key]) {
         result.scores[key] = { score, reason: '', evidence: '' };
         sum += score; count++;
+      }
+    }
+
+    // Hỗ trợ bóc tách dạng danh sách tiếng Việt: "1. Điểm nhấn thị giác (7/10): ..."
+    if (count === 0) {
+      const viPatterns = [
+        { key: 'visual_impact',     rx: /(?:sức hút|điểm nhấn|tính thu hút)\s*thị giác[^\n\d]{0,30}(\d+(?:\.\d+)?)\s*(?:\/\s*10)?/i },
+        { key: 'message_clarity',   rx: /(?:rõ ràng\s*)?thông điệp[^\n\d]{0,30}(\d+(?:\.\d+)?)\s*(?:\/\s*10)?/i },
+        { key: 'text_hierarchy',    rx: /(?:phân cấp\s*chữ|bố cục\s*chữ|typography|kiểu chữ)[^\n\d]{0,30}(\d+(?:\.\d+)?)\s*(?:\/\s*10)?/i },
+        { key: 'layout_space',      rx: /(?:bố cục\s*(?:&|và)?\s*(?:lưới|khoảng thở|khoảng trắng)|bố cục)[^\n\d]{0,30}(\d+(?:\.\d+)?)\s*(?:\/\s*10)?/i },
+        { key: 'brand_identity',    rx: /(?:nhận diện thương hiệu|màu sắc\s*(?:&|và)?\s*ánh sáng)[^\n\d]{0,30}(\d+(?:\.\d+)?)\s*(?:\/\s*10)?/i },
+        { key: 'cta_effectiveness', rx: /(?:điểm rơi\s*cta|kêu gọi hành động[^\n\d]{0,15}cta|call-to-action|nút\s*cta|\bcta\b)[^\n\d]{0,30}(\d+(?:\.\d+)?)\s*(?:\/\s*10)?/i }
+      ];
+      for (const { key, rx } of viPatterns) {
+        const m = rawText.match(rx);
+        if (m) {
+          const score = Math.min(10, Math.max(0, parseFloat(m[1])));
+          result.scores[key] = { score, reason: '', evidence: '' };
+          sum += score;
+          count++;
+        }
       }
     }
 

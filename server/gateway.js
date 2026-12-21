@@ -15,13 +15,16 @@
 
 const express = require('express');
 const path    = require('path');
+const os      = require('os');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
 
 // Đường dẫn tới các tầng trong kiến trúc SOA
 const CLIENT_DIR = path.join(__dirname, '..', 'client');
-const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
+const UPLOAD_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'advision_uploads')
+  : path.join(__dirname, '..', 'uploads');
 const DATA_DIR   = path.join(__dirname, '..', 'data');
 
 // ---------------------------------------------------------------------------

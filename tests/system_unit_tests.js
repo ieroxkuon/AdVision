@@ -353,6 +353,31 @@ async function runSystemUnitTests() {
     runner.assert(prompt.includes("--ar 1:1"), "Phải có tham số tỷ lệ khung hình");
   });
 
+  await runner.test("ScoringService bóc tách được bảng điểm danh sách tiếng Việt", () => {
+    const viList = [
+      "1. Tính thu hút thị giác: 7/10 - Bắt mắt",
+      "2. Rõ ràng thông điệp: 8/10 - Dễ hiểu",
+      "3. Typography: 6.5/10 - Hơi sát mép",
+      "4. Bố cục và Khoảng trắng: 7/10 - Ổn",
+      "5. Nhận diện thương hiệu: 7.5/10 - Rõ logo",
+      "6. Điểm rơi CTA: 6/10 - Cần nổi bật hơn"
+    ].join("\n");
+    const parsed = ScoringService.parseScoreResponse(viList);
+    runner.assert(parsed !== null && parsed._fallback === true, "Phải parse được danh sách tiếng Việt");
+    runner.assertEqual(parsed.scores.visual_impact.score, 7, "visual_impact phải là 7");
+    runner.assertEqual(parsed.scores.cta_effectiveness.score, 6, "cta_effectiveness phải là 6");
+  });
+
+  await runner.test("RedesignGenerator.extractPromptFromResponse hỗ trợ ngoặc kép và code block", () => {
+    const quoted = 'Bạn thử dán câu lệnh này:\n\n"A sleek gaming laptop on a futuristic neon desk, 8k resolution --ar 1:1"';
+    const ex1 = RedesignGenerator.extractPromptFromResponse(quoted);
+    runner.assert(ex1 && ex1.includes("gaming laptop"), "Phải trích xuất được prompt trong ngoặc kép");
+
+    const fenced = "Đây là prompt:\n```text\nMinimalist skincare serum bottle on travertine stone, soft daylight --ar 1:1\n```";
+    const ex2 = RedesignGenerator.extractPromptFromResponse(fenced);
+    runner.assert(ex2 && ex2.includes("skincare serum"), "Phải trích xuất được prompt trong code block");
+  });
+
   runner.printSummary(startTime);
 }
 

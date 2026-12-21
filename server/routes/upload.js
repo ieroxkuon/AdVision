@@ -15,11 +15,14 @@ const express = require('express');
 const multer  = require('multer');
 const path    = require('path');
 const fs      = require('fs');
+const os      = require('os');
 
 const router = express.Router();
 
-// --- Cấu hình lưu trữ (uploads/ nằm ở root) ---
-const uploadDir = path.join(__dirname, '..', '..', 'uploads');
+// --- Cấu hình lưu trữ (Vercel chỉ cho phép ghi vào /tmp) ---
+const uploadDir = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'advision_uploads')
+  : path.join(__dirname, '..', '..', 'uploads');
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }

@@ -8,6 +8,21 @@
  */
 
 const RedesignGenerator = {
+  // A handoff for the user's own ChatGPT session. No image-generation API call.
+  generateEditingBrief({ regions = [], aspectRatio = '', notes = '', suggestions = [] } = {}) {
+    const fixes = regions.filter(r => r && typeof r.fix === 'string')
+      .slice(0, 3).map(r => `- ${r.issue || 'Vùng cần cải thiện'}: ${r.fix}`);
+    if (!fixes.length) fixes.push(...suggestions.filter(s => typeof s === 'string').slice(0, 3).map(s => '- ' + s.slice(0, 250)));
+    return [
+      'Hãy chỉnh sửa trực tiếp ảnh đính kèm. Giữ nguyên sản phẩm, logo, nội dung chữ, giá và thông tin liên hệ. Không thêm chi tiết hoặc ưu đãi mới.',
+      fixes.length ? 'Các thay đổi gợi ý, chỉ áp dụng nếu phù hợp ảnh gốc\n' + fixes.join('\n')
+        : 'Ưu tiên cải thiện khả năng đọc và bố cục ở những chỗ thực sự cần. Chỉ thay đổi tối thiểu, giữ nguyên phong cách và màu thương hiệu.',
+      notes ? 'Yêu cầu bổ sung của tôi\n' + notes : '',
+      aspectRatio ? 'Giữ tỷ lệ ảnh gốc ' + aspectRatio + '.' : 'Giữ nguyên tỷ lệ ảnh gốc.',
+      'Kiểm tra lại chữ và chi tiết sản phẩm sau khi chỉnh. Nếu không thể giữ chính xác một chi tiết, hãy báo rõ.'
+    ].filter(Boolean).join('\n\n');
+  },
+
   // Các mẫu phong cách thị giác thịnh hành trong quảng cáo thương mại
   VISUAL_STYLES: {
     minimalist: "clean minimalist commercial photography, soft studio lighting, ample negative space, elegant composition",
@@ -47,10 +62,32 @@ const RedesignGenerator = {
    */
   extractPromptFromResponse(responseText) {
     if (!responseText) return null;
-    const match = responseText.match(/\[GỢI Ý PROMPT.*?\][\r\n]+([\s\S]*?)(?=\n\[|$)/i);
-    if (match && match[1]) {
-      return match[1].trim();
+
+    // 1. Khối đánh dấu tường minh [GỢI Ý PROMPT...]
+    const taggedMatch = responseText.match(/\[GỢI Ý PROMPT.*?\][\r\n]+([\s\S]*?)(?=\n\[|$)/i);
+    if (taggedMatch && taggedMatch[1]) {
+      return taggedMatch[1].trim();
     }
+
+    // 2. Khối code block (```text ... ``` hoặc ``` ... ```) chứa câu lệnh tiếng Anh
+    const codeBlockMatch = responseText.match(/```(?:text|prompt|markdown)?\s*\n([\s\S]*?)```/i);
+    if (codeBlockMatch && codeBlockMatch[1]) {
+      const candidate = codeBlockMatch[1].trim();
+      if (candidate.length >= 30 && !candidate.startsWith('{')) {
+        return candidate;
+      }
+    }
+
+    // 3. Đoạn nằm trong ngoặc kép dài >= 40 ký tự mang văn phong tiếng Anh (ít ký tự có dấu tiếng Việt)
+    const quoteMatches = [...responseText.matchAll(/"([^"\n]{40,})"/g)];
+    for (const m of quoteMatches) {
+      const candidate = m[1].trim();
+      const nonAscii = (candidate.match(/[^\x00-\x7F]/g) || []).length;
+      if (nonAscii / candidate.length < 0.08) {
+        return candidate;
+      }
+    }
+
     return null;
   }
 };

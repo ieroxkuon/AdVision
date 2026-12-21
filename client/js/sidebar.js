@@ -8,7 +8,8 @@
  *   - Popover Menu:
  *       ├─ Đổi Theme 3 chế độ: Hệ thống / Sáng / Tối
  *       └─ Đăng nhập bằng Google / Đăng xuất
- *   - Quản lý Lịch sử trò chuyện: Chỉ hiển thị khi ĐÃ đăng nhập.
+ *   - Quản lý Lịch sử trò chuyện: Hiển thị cho cả Guest (lưu cục bộ IndexedDB)
+ *     và người dùng đã đăng nhập Google.
  *   - Kết nối StorageService (IndexedDB) để tải lại phiên cũ và chat tiếp.
  * =============================================================================
  */
@@ -190,8 +191,9 @@ const SidebarController = (() => {
       if (btnGoogleLogin) btnGoogleLogin.classList.remove('hidden');
       if (btnLogout) btnLogout.classList.add('hidden');
 
-      // Ẩn hoàn toàn thanh lịch sử trò chuyện khi chưa đăng nhập
-      if (historySection) historySection.classList.add('hidden');
+      // Guest vẫn xem được lịch sử phiên đã lưu cục bộ trên trình duyệt này
+      if (historySection) historySection.classList.remove('hidden');
+      loadSessionsFromDb();
     }
   }
 
@@ -376,6 +378,14 @@ const SidebarController = (() => {
 
     if (window.StorageService) {
       await window.StorageService.saveUser(_currentUser);
+
+      // Gộp các phiên Guest đã lưu cục bộ vào tài khoản vừa đăng nhập
+      try {
+        const guestSessions = await window.StorageService.getSessions('guest', 0);
+        for (const s of guestSessions) {
+          await window.StorageService.saveSession({ ...s, userId: _currentUser.id });
+        }
+      } catch (e) { }
     }
 
     // Đồng bộ tên với AdVision để Hoàng An xưng hô đúng tên
@@ -422,10 +432,11 @@ const SidebarController = (() => {
   // 5. QUẢN LÝ LỊCH SỬ PHIÊN TRÒ CHUYỆN (SESSIONS & CHAT TIẾP)
   // ---------------------------------------------------------------------------
   async function loadSessionsFromDb() {
-    if (!_currentUser || !window.StorageService) return;
+    if (!window.StorageService) return;
 
     try {
-      _sessions = await window.StorageService.getSessions(_currentUser.id);
+      const ownerId = _currentUser ? _currentUser.id : 'guest';
+      _sessions = await window.StorageService.getSessions(ownerId);
       renderSessionList();
     } catch (e) {
       console.warn('Lỗi tải session:', e);
@@ -460,6 +471,9 @@ const SidebarController = (() => {
           <i class="fa-regular fa-message text-[#DA7756] text-[11px] shrink-0"></i>
           <span class="truncate font-medium" title="${safeTitle}">${safeTitle}</span>
         </div>
+        <button class="btn-copy-session opacity-0 group-hover:opacity-100 p-1 hover:text-[#DA7756] text-[#6E6D69] dark:text-[#9A9892] transition-opacity" title="Sao chép liên kết phiên">
+          <i class="fa-regular fa-link text-[10px]"></i>
+        </button>
         <button class="btn-delete-session opacity-0 group-hover:opacity-100 p-1 hover:text-rose-500 text-[#6E6D69] dark:text-[#9A9892] transition-opacity" title="Xóa đoạn chat">
           <i class="fa-regular fa-trash-can text-[10px]"></i>
         </button>
@@ -469,6 +483,24 @@ const SidebarController = (() => {
       item.addEventListener('click', (e) => {
         if (e.target.closest('.btn-delete-session')) return;
         selectSession(session);
+      });
+
+      // Nút sao chép liên kết phiên (/c/{id})
+      const btnCopy = item.querySelector('.btn-copy-session');
+      btnCopy?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const url = `${window.location.origin}/c/${encodeURIComponent(session.id)}`;
+        try {
+          await navigator.clipboard.writeText(url);
+          btnCopy.innerHTML = '<i class="fa-solid fa-check text-emerald-500 text-[10px]"></i>';
+          btnCopy.title = 'Đã sao chép liên kết!';
+          setTimeout(() => {
+            btnCopy.innerHTML = '<i class="fa-regular fa-link text-[10px]"></i>';
+            btnCopy.title = 'Sao chép liên kết phiên';
+          }, 1800);
+        } catch (err) {
+          prompt('Sao chép liên kết phiên:', url);
+        }
       });
 
       // Nút xóa phiên
@@ -525,7 +557,7 @@ const SidebarController = (() => {
     }
 
     if (route.name === 'chat') {
-      if (!_currentUser || !window.StorageService || !route.sessionId) {
+      if (!window.StorageService || !route.sessionId) {
         window.AppRouter.navigate('/', { replace: true, skipNewChat: true });
         window.AppController?.startNewChat(false);
         return;
@@ -535,7 +567,8 @@ const SidebarController = (() => {
       const currentRoute = window.AppRouter.getCurrentRoute();
       if (currentRoute.name !== 'chat' || currentRoute.sessionId !== route.sessionId) return;
 
-      if (!session || session.userId !== _currentUser.id) {
+      const ownerId = _currentUser ? _currentUser.id : 'guest';
+      if (!session || session.userId !== ownerId) {
         window.AppRouter.navigate('/', { replace: true, skipNewChat: true });
         window.AppController?.startNewChat(false);
         return;
@@ -554,13 +587,16 @@ const SidebarController = (() => {
     }
   }
 
-  // Thêm hoặc cập nhật session (CHỈ LƯU VỚI NGƯỜI ĐÃ ĐĂNG NHẬP)
+  // Thêm hoặc cập nhật session (Guest lưu cục bộ dưới userId 'guest')
   async function addSession(sessionData) {
-    if (!window.StorageService || !_currentUser) return; // Chỉ người đăng nhập mới lưu lịch sử
+    if (!window.StorageService || !sessionData || !sessionData.id) return;
 
+    const ownerId = _currentUser ? _currentUser.id : 'guest';
     const saved = await window.StorageService.saveSession({
       ...sessionData,
-      userId: _currentUser.id
+      sessionImages: window.AppController?.state?.currentSessionId === sessionData.id
+        ? window.AppController.state.sessionImages || [] : sessionData.sessionImages || [],
+      userId: ownerId
     });
 
     if (saved) {
@@ -580,7 +616,7 @@ const SidebarController = (() => {
 
   // Cập nhật một phần dữ liệu của phiên đang mở (vd: lưu thêm scoreData)
   async function updateSessionData(sessionId, patch = {}) {
-    if (!window.StorageService || !_currentUser || !sessionId) return null;
+    if (!window.StorageService || !sessionId) return null;
     const existing = await window.StorageService.getSessionById(sessionId);
     if (!existing) return null;
     const merged = { ...existing, ...patch, id: sessionId };
@@ -638,7 +674,6 @@ const SidebarController = (() => {
 
     // Sự kiện Nút New Chat (Tương tự Claude & ChatGPT)
     document.getElementById('btn-new-chat-sidebar')?.addEventListener('click', () => {
-      if (!window.confirm('Bạn có muốn bắt đầu lại cuộc trò chuyện và nhập lại thông tin từ đầu không?')) return;
       window.AppController?.startNewChat();
     });
 
@@ -660,8 +695,11 @@ const SidebarController = (() => {
     themeBtns.light?.addEventListener('click', () => applyTheme('light'));
     themeBtns.dark?.addEventListener('click', () => applyTheme('dark'));
 
-    // Sự kiện Cài đặt API Key từ menu người dùng (chỉ ẩn popover, không navigate đè route /settings/api)
-    document.getElementById('btn-api-key-modal')?.addEventListener('click', hideUserPopover);
+    // Sự kiện Cài đặt API Key từ menu người dùng — đóng popover VÀ mở modal cài đặt
+    document.getElementById('btn-api-key-modal')?.addEventListener('click', () => {
+      hideUserPopover();
+      window.AppRouter.navigate('/settings/api');
+    });
 
     // Sự kiện Đăng nhập Google
     btnGoogleLogin?.addEventListener('click', handleGoogleLogin);

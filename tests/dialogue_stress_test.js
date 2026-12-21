@@ -152,7 +152,11 @@ function runAllDialogueTests() {
     { text: "fb", desc: "Tên viết tắt nền tảng quảng cáo" },
     { text: "quán gà rán vỉa hè", desc: "Cụm từ mô tả quán ăn dài" },
     { text: "áo thun unisex", desc: "Tên mặt hàng thời trang" },
-    { text: "son môi dưỡng ẩm", desc: "Tên mặt hàng mỹ phẩm" }
+    { text: "son môi dưỡng ẩm", desc: "Tên mặt hàng mỹ phẩm" },
+    { text: "mình là chủ shop", desc: "Vai trò người dùng (chủ shop)" },
+    { text: "mình là designer", desc: "Nghề nghiệp người dùng (designer)" },
+    { text: "tôi là sinh viên", desc: "Vai trò người dùng (sinh viên)" },
+    { text: "gọi là gì cũng được", desc: "Câu trả lời mở không phải tên" }
   ];
 
   badInputs.forEach(({ text, desc }) => {

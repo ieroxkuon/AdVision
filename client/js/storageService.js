@@ -59,8 +59,7 @@ const StorageService = (() => {
    */
   async function saveSession(session) {
     try {
-      if (!session || !session.userId || session.userId === 'guest') {
-        // Không lưu phiên của khách (Guest)
+      if (!session) {
         return null;
       }
 
@@ -75,8 +74,9 @@ const StorageService = (() => {
       const record = {
         id: session.id || ('sess-' + Date.now()),
         title: session.title || 'Thẩm định hình ảnh quảng cáo',
-        userId: session.userId,
+        userId: session.userId || 'guest',
         activeImageData: session.activeImageData || null,
+        sessionImages: Array.isArray(session.sessionImages) ? session.sessionImages : [],
         conversationHistory: trimmedHistory,
         stage: session.stage || 'image_overview',
         updatedAt: Date.now(),
@@ -108,7 +108,7 @@ const StorageService = (() => {
    */
   async function getSessions(userId, limit = MAX_SESSIONS) {
     try {
-      if (!userId || userId === 'guest') return [];
+      if (!userId) return [];
 
       const db = await getDb();
       return new Promise((resolve) => {

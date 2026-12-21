@@ -27,7 +27,8 @@ const UIController = {
     inputApiKey: document.getElementById('input-api-key'),
     apiStatusDot: document.getElementById('api-status-dot'),
 
-    btnDocsModal: document.getElementById('btn-docs-modal'),
+    // btn-docs-modal không tồn tại trong index.html — chỉ truy cập khi khởi tạo qua initModals()
+    btnDocsModal: null,
     docsModal: document.getElementById('docs-modal'),
     btnCloseDocsModal: document.getElementById('btn-close-docs-modal'),
     btnDoneDocsModal: document.getElementById('btn-done-docs-modal'),
@@ -147,27 +148,16 @@ const UIController = {
 
     // Placeholder thông minh theo từng stage hội thoại
     switch (stage) {
-      case 'briefing':
-        input.placeholder = "Bạn chạy kênh nào? Mục tiêu chiến dịch là gì? (ví dụ: Facebook Feed, bán hàng)";
-        return;
-      case 'awaiting_image':
-        input.placeholder = "Bấm 📎 để gửi ảnh quảng cáo — mình sẽ thẩm định ngay!";
-        return;
       case 'image_overview':
-        input.placeholder = `Hỏi thêm ${callName ? 'về ảnh' : 'Hoàng An'} hoặc chọn gợi ý bên trên...`;
-        return;
       case 'deep_dive':
       case 'actionable':
-        input.placeholder = "Hỏi thêm hoặc chọn hành động gợi ý phía trên...";
-        return;
-      case 'done':
-        input.placeholder = "Gửi ảnh mới 📎 hoặc hỏi thêm về bức ảnh này...";
+        input.placeholder = `Hỏi thêm về ảnh hoặc chọn gợi ý bên trên...`;
         return;
       default:
         break;
     }
 
-    // Fallback: flow cũ khi stage chưa rõ
+    // Fallback khi chưa có ảnh
     if (!userName) {
       input.placeholder = "Nhập tên hoặc cách xưng hô bạn muốn để tiện trao đổi...";
     } else if (!userIndustry) {
@@ -196,15 +186,27 @@ const UIController = {
       attachedCountText.textContent = `Ảnh đã chọn (${attachedImages.length})`;
     }
 
-    attachedThumbsList.innerHTML = attachedImages.map((img, idx) => `
+    attachedThumbsList.innerHTML = attachedImages.map((img, idx) => {
+      const safeName = this.escapeHtml(img.fileName || 'ảnh_quảng_cáo');
+      return `
       <div class="relative group shrink-0">
-        <img src="${img.dataUrl}" alt="${img.fileName}" class="w-14 h-14 object-cover rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm" title="${img.fileName}">
-        <button type="button" onclick="window.AppController.removeAttachmentByIndex(${idx})" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900 flex items-center justify-center text-[10px] shadow hover:bg-rose-600 dark:hover:bg-rose-500 transition-colors" title="Gỡ ảnh này">
+        <img src="${img.dataUrl}" alt="${safeName}" class="w-14 h-14 object-cover rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm" title="${safeName}">
+        <button type="button" data-idx="${idx}" class="btn-remove-attachment absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900 flex items-center justify-center text-[10px] shadow hover:bg-rose-600 dark:hover:bg-rose-500 transition-colors" title="Gỡ ảnh này">
           <i class="fa-solid fa-xmark"></i>
         </button>
-        <span class="block text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate max-w-[56px] text-center mt-0.5">${img.fileName}</span>
-      </div>
-    `).join('');
+        <span class="block text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate max-w-[56px] text-center mt-0.5">${safeName}</span>
+      </div>`;
+    }).join('');
+
+    // Gắn sự kiện xóa ảnh không dùng onclick inline để tránh XSS
+    attachedThumbsList.querySelectorAll('.btn-remove-attachment').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.idx, 10);
+        if (!isNaN(idx) && window.AppController) {
+          window.AppController.removeAttachmentByIndex(idx);
+        }
+      });
+    });
   },
 
   // Escape HTML an toàn chống XSS khi chèn chuỗi người dùng vào DOM
@@ -555,15 +557,36 @@ const UIController = {
       await this.streamTextToElement(el, line);
     }
 
+    // Nút sao chép câu trả lời (chuẩn UX các web chatbot hiện đại)
+    const rawFullText = linesArray.join('\n').trim();
+    if (rawFullText) {
+      const footerDiv = document.createElement('div');
+      footerDiv.className = 'flex items-center justify-end pt-1';
+      const copyMsgBtn = document.createElement('button');
+      copyMsgBtn.type = 'button';
+      copyMsgBtn.className = 'text-[11px] font-medium px-2 py-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors flex items-center gap-1';
+      copyMsgBtn.innerHTML = '<i class="fa-regular fa-copy text-[11px]"></i> <span>Sao chép</span>';
+      copyMsgBtn.addEventListener('click', () => this.copyToClipboard(copyMsgBtn, rawFullText));
+      footerDiv.appendChild(copyMsgBtn);
+      container.appendChild(footerDiv);
+    }
+
     if (actionButtons && actionButtons.length > 0) {
       const actionsDiv = document.createElement('div');
       actionsDiv.className = 'flex flex-wrap gap-2 pt-2.5 border-t border-slate-100 dark:border-borderDark mt-3 fade-in-text';
-      actionsDiv.innerHTML = actionButtons.map(btn => `
-        <button type="button" onclick="window.AppController.triggerQuickAction('${btn.action || btn.text}')" class="text-xs font-medium px-3 py-1.5 rounded-full bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all shadow-sm flex items-center gap-1.5">
-          <span>${btn.text}</span>
-          <i class="fa-solid fa-chevron-right text-[9px] opacity-40"></i>
-        </button>
-      `).join('');
+      actionButtons.forEach(btn => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'text-xs font-medium px-3 py-1.5 rounded-full bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all shadow-sm flex items-center gap-1.5';
+        button.innerHTML = `<span>${this.escapeHtml(btn.text)}</span><i class="fa-solid fa-chevron-right text-[9px] opacity-40"></i>`;
+        const actionKey = btn.action || btn.text;
+        button.addEventListener('click', () => {
+          if (window.AppController && window.AppController.triggerQuickAction) {
+            window.AppController.triggerQuickAction(actionKey);
+          }
+        });
+        actionsDiv.appendChild(button);
+      });
       container.appendChild(actionsDiv);
       this.scrollToBottom();
     }
@@ -575,17 +598,30 @@ const UIController = {
   renderStaticAiMessage(text) {
     if (!text) return;
     const lines = text.split('\n').filter(l => l.trim().length > 0);
+    const msgId = `static-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const html = `
       <div class="flex gap-3.5 items-start">
         <div class="mt-1 shrink-0">${this.AI_AVATAR_HTML}</div>
         <div class="space-y-3 text-[15px] leading-relaxed flex-1 prose-refined">
-          <div class="bg-white dark:bg-[#20201D] border border-claudeBorder dark:border-claudeDarkBorder p-4 sm:p-5 rounded-2xl rounded-tl-sm shadow-sm space-y-2.5 text-claudeText dark:text-claudeDarkText">
+          <div id="${msgId}" class="bg-white dark:bg-[#20201D] border border-claudeBorder dark:border-claudeDarkBorder p-4 sm:p-5 rounded-2xl rounded-tl-sm shadow-sm space-y-2.5 text-claudeText dark:text-claudeDarkText">
             ${lines.map(line => `<p>${this.formatInlineMarkdown(line)}</p>`).join('')}
           </div>
         </div>
       </div>
     `;
     this.elements.chatContainer.insertAdjacentHTML('beforeend', html);
+    const container = document.getElementById(msgId);
+    if (container) {
+      const footerDiv = document.createElement('div');
+      footerDiv.className = 'flex items-center justify-end pt-1';
+      const copyMsgBtn = document.createElement('button');
+      copyMsgBtn.type = 'button';
+      copyMsgBtn.className = 'text-[11px] font-medium px-2 py-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors flex items-center gap-1';
+      copyMsgBtn.innerHTML = '<i class="fa-regular fa-copy text-[11px]"></i> <span>Sao chép</span>';
+      copyMsgBtn.addEventListener('click', () => this.copyToClipboard(copyMsgBtn, text));
+      footerDiv.appendChild(copyMsgBtn);
+      container.appendChild(footerDiv);
+    }
     this.scrollToBottom();
   },
 
@@ -598,10 +634,15 @@ const UIController = {
       .replace(/^-{3,}$/gm, '')
       .replace(/^={3,}$/gm, '')
       .replace(/-{5,}/g, '')
-      .replace(/banner\b/gi, 'hình ảnh quảng cáo')
-      .replace(/banners\b/gi, 'các hình ảnh quảng cáo')
-      .replace(/\bEm chào\b/g, 'Chào')
-      .replace(/(?:^|\s)em(?=\s+(?:thấy|nghĩ|xin|gửi|nhờ|hỏi|cảm ơn))/gi, (m) => m.replace(/em/i, 'mình'))
+      // Chỉ thay "banner"/"banners" khi đứng như một từ riêng (có khoảng trắng/đầu dòng trước và sau)
+      // tránh thay nhầm trong từ tiếng Anh như "abandoned", "banner-style"
+      .replace(/(?<![a-zA-Z])banners(?![a-zA-Z])/gi, 'các hình ảnh quảng cáo')
+      .replace(/(?<![a-zA-Z])banner(?![a-zA-Z])/gi, 'hình ảnh quảng cáo')
+      // Thay "Em chào" ở đầu câu (không phân biệt hoa thường)
+      .replace(/^Em chào/gim, 'Chào')
+      // Chỉ thay "em" xưng hô khi đứng riêng (đầu câu hoặc sau khoảng trắng)
+      // trước các động từ chỉ hành động nói chuyện — tránh thay nhầm trong từ khác
+      .replace(/(?:^|(?<=\s))em(?=\s+(?:thấy|nghĩ|xin|gửi|nhờ|hỏi|cảm ơn))/gi, 'mình')
       .replace(/->|-->|=>|==>|⇒|→|⇄|⇆|⇾|➔|➜|⇢|⇨/g, ' : ')
       .replace(/^>\s*/gm, '')
       .replace(/>/g, '')
@@ -617,20 +658,62 @@ const UIController = {
   // Khởi tạo các sự kiện Modal
   initModals() {
     const {
-      btnDocsModal, docsModal, btnCloseDocsModal, btnDoneDocsModal, docsRulesList,
+      docsModal, btnCloseDocsModal, btnDoneDocsModal, docsRulesList,
       btnApiKeyModal, apiModal, btnCloseModal
     } = this.elements;
 
+    // Nạp danh sách quy chuẩn vào modal nếu có
     if (docsRulesList && window.RulesService) {
       docsRulesList.innerHTML = window.RulesService.renderToHtml();
     }
 
+    // btn-docs-modal không có trong HTML mặc định; bỏ qua nếu không tìm thấy
+    const btnDocsModal = document.getElementById('btn-docs-modal');
     if (btnDocsModal) btnDocsModal.addEventListener('click', () => window.AppRouter.navigate('/rules'));
+
     if (btnCloseDocsModal) btnCloseDocsModal.addEventListener('click', () => window.AppRouter.navigate('/', { replace: true }));
     if (btnDoneDocsModal) btnDoneDocsModal.addEventListener('click', () => window.AppRouter.navigate('/', { replace: true }));
 
-    if (btnApiKeyModal) btnApiKeyModal.addEventListener('click', () => window.AppRouter.navigate('/settings/api'));
+    // Nút cài đặt API Key trong popover mở modal + navigate đến route /settings/api
+    if (btnApiKeyModal) btnApiKeyModal.addEventListener('click', () => {
+      window.AppRouter.navigate('/settings/api');
+    });
     if (btnCloseModal) btnCloseModal.addEventListener('click', () => window.AppRouter.navigate('/', { replace: true }));
+
+    // Popover "Nguồn" ở header: toggle + đóng khi click ra ngoài / nhấn Escape
+    const btnSourcesToggle = document.getElementById('btn-sources-toggle');
+    const sourcesPopover = document.getElementById('sources-popover');
+    if (btnSourcesToggle && sourcesPopover) {
+      btnSourcesToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sourcesPopover.classList.toggle('hidden');
+      });
+      document.addEventListener('click', (e) => {
+        if (!sourcesPopover.classList.contains('hidden') &&
+            !sourcesPopover.contains(e.target) &&
+            !btnSourcesToggle.contains(e.target)) {
+          sourcesPopover.classList.add('hidden');
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') sourcesPopover.classList.add('hidden');
+      });
+    }
+
+    // Region Board: chọn nhận xét (hoặc khung trên ảnh) → nổi bật vùng tương ứng
+    document.addEventListener('click', (e) => {
+      const trigger = e.target.closest('.region-item:not(:disabled), .region-box');
+      if (!trigger) return;
+      const board = trigger.closest('.region-board');
+      if (!board) return;
+      const rid = trigger.dataset.region;
+      board.querySelectorAll('.region-item').forEach(el => {
+        el.classList.toggle('is-active', el.dataset.region === rid);
+      });
+      board.querySelectorAll('.region-box').forEach(el => {
+        el.classList.toggle('is-active', el.dataset.region === rid);
+      });
+    });
 
     window.addEventListener('app:routechange', (event) => this.applyRoute(event.detail.route));
     this.applyRoute();

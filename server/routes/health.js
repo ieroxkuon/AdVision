@@ -16,6 +16,9 @@ router.get('/', (req, res) => {
     status: 'ok',
     service: 'AdVision API',
     version: '2.0.0-soa',
+    // Client dùng cờ này để biết server đã cấu hình sẵn AI key (env) hay chưa —
+    // không trả về giá trị key, chỉ boolean.
+    aiConfigured: !!(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY),
     timestamp: new Date().toISOString(),
   });
 });

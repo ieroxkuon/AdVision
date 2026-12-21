@@ -645,7 +645,7 @@ const ApiService = {
     }
 
     const apiKey = (window.AdvConfig && AdvConfig.getEffectiveApiKey()) || '';
-    if (!apiKey) {
+    if (!apiKey && !(window.AdvConfig && AdvConfig.hasAiAccess && AdvConfig.hasAiAccess())) {
       console.warn("⚠️ Vui lòng cấu hình API Key hợp lệ trước!");
       return null;
     }

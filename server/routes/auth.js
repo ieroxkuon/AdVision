@@ -44,10 +44,10 @@ function cleanExpired() {
 }
 
 function getSmtpConfig() {
-  // Ưu tiên biến SMTP_* tổng quát; fallback sang biến Gmail cũ
-  const host = process.env.SMTP_HOST;
+  // Ưu tiên biến SMTP_* tổng quát; fallback sang biến Gmail cũ (mặc định smtp.gmail.com:587)
   const user = process.env.SMTP_USER || process.env.GMAIL_USER;
   const pass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD;
+  const host = process.env.SMTP_HOST || (process.env.GMAIL_USER ? 'smtp.gmail.com' : '');
   if (!host || !user || !pass) return null;
   return {
     host,

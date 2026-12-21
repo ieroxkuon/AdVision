@@ -17,6 +17,10 @@ const express = require('express');
 const path    = require('path');
 const os      = require('os');
 
+// Nạp .env khi chạy local (Node >= 20.6). Trên Vercel env đã được inject sẵn,
+// file .env không tồn tại -> loadEnvFile throw -> bỏ qua an toàn.
+try { process.loadEnvFile(path.join(__dirname, '..', '.env')); } catch (e) { /* no .env */ }
+
 const app  = express();
 const PORT = process.env.PORT || 3000;
 

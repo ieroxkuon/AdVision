@@ -56,6 +56,11 @@ const AdvConfig = {
     return localStorage.getItem(this.STORAGE_KEYS.GOOGLE_CLIENT_ID) || this.GOOGLE_CLIENT_ID;
   },
 
+  // Cờ server-side AI key (env GEMINI_API_KEY/OPENAI_API_KEY) — set qua /api/health.
+  // Khi true, client không cần tự nhập key: request đi qua gateway /api/analyze*.
+  _serverAiConfigured: false,
+  _serverStatusPromise: null,
+
   // Lấy API Key khả dụng (ưu tiên key người dùng tự nhập, nếu không dùng key hệ thống)
   getEffectiveApiKey() {
     const customKey = localStorage.getItem(this.STORAGE_KEYS.API_KEY);
@@ -63,6 +68,27 @@ const AdvConfig = {
       return customKey.trim();
     }
     return this.DEFAULT_API_KEY;
+  },
+
+  // Kiểm tra server gateway có sẵn AI key trong env không (cache 1 lần/session)
+  refreshServerStatus() {
+    if (this._serverStatusPromise) return this._serverStatusPromise;
+    this._serverStatusPromise = (async () => {
+      try {
+        const resp = await fetch('/api/health', { cache: 'no-store' });
+        const json = await resp.json();
+        this._serverAiConfigured = !!json.aiConfigured;
+      } catch (e) {
+        this._serverAiConfigured = false;
+      }
+      return this._serverAiConfigured;
+    })();
+    return this._serverStatusPromise;
+  },
+
+  // AI có sẵn sàng không: user tự nhập key HOẶC server env đã cấu hình
+  hasAiAccess() {
+    return !!this.getEffectiveApiKey() || this._serverAiConfigured;
   }
 };
 

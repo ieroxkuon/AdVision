@@ -71,6 +71,8 @@ const AppController = {
       UIController.initModals();
       this.bindEvents();
       this.updateSystemStatus();
+      // Server env có thể đã cấu hình sẵn AI key -> refresh trạng thái khi health check xong
+      AdvConfig.refreshServerStatus().then(() => this.updateSystemStatus());
 
       if (route.name !== 'chat') {
         if (!currentUser) {
@@ -98,7 +100,7 @@ const AppController = {
     if (UIController.elements.inputApiKey) {
       UIController.elements.inputApiKey.value = key;
     }
-    UIController.updateApiStatusIndicator(!!key);
+    UIController.updateApiStatusIndicator(AdvConfig.hasAiAccess());
     UIController.updateUserBadge(this.state.userName, this.state.userIndustry, this.state.userPlatform);
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
 
@@ -110,7 +112,7 @@ const AppController = {
     // Hiển thị/ẩn thanh gợi ý cài đặt API Key trong toolbar nhập liệu
     const noKeyBar = document.getElementById('no-key-hint-bar');
     if (noKeyBar) {
-      if (!key) {
+      if (!AdvConfig.hasAiAccess()) {
         noKeyBar.classList.remove('hidden');
         // Gắn sự kiện cho nút inline một lần duy nhất
         const inlineBtn = document.getElementById('btn-inline-setup-key');
@@ -138,9 +140,9 @@ const AppController = {
         ];
     await UIController.streamLines(greetingLines);
 
-    // Hiển thị gợi ý cài đặt API Key nếu chưa cài (giúp người dùng mới không bị kẹt)
-    const key = AdvConfig.getEffectiveApiKey();
-    if (!key) {
+    // Hiển thị gợi ý cài đặt API Key nếu chưa có nguồn AI nào (user key hoặc server env)
+    await AdvConfig.refreshServerStatus();
+    if (!AdvConfig.hasAiAccess()) {
       const keyHintHtml = `
         <div class="my-3 mx-auto max-w-lg">
           <div class="flex items-start gap-3 p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50">

@@ -21,8 +21,7 @@ const GEMINI_FALLBACK_MODELS = [
   'gemini-2.5-flash-lite',
   'gemini-2.0-flash',
   'gemini-2.0-flash-lite',
-  'gemini-1.5-flash',
-  'gemini-1.5-flash-latest'
+  'gemini-1.5-flash'
 ];
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
@@ -142,6 +141,7 @@ async function callGemini({ image, images, mimeType, systemPrompt, userText, mod
   }
 
   let lastErr = null;
+  let firstErr = null;
   for (const m of models) {
     try {
       return await executeWithRetry(async () => {
@@ -163,10 +163,11 @@ async function callGemini({ image, images, mimeType, systemPrompt, userText, mod
         return json.candidates?.[0]?.content?.parts?.[0]?.text || '';
       });
     } catch (err) {
+      if (!firstErr) firstErr = err;
       lastErr = err;
     }
   }
-  throw lastErr || new Error('Tất cả model Gemini đều không phản hồi.');
+  throw firstErr || lastErr || new Error('Tất cả model Gemini đều không phản hồi.');
 }
 
 // ===========================================================================
@@ -207,6 +208,7 @@ async function callGeminiChat({ newText, systemPrompt, conversationHistory, acti
   contents.push({ role: 'user', parts: [{ text: newText }] });
 
   let lastErr = null;
+  let firstErr = null;
   for (const m of GEMINI_FALLBACK_MODELS) {
     try {
       return await executeWithRetry(async () => {
@@ -226,10 +228,11 @@ async function callGeminiChat({ newText, systemPrompt, conversationHistory, acti
         return json.candidates?.[0]?.content?.parts?.[0]?.text || '';
       });
     } catch (err) {
+      if (!firstErr) firstErr = err;
       lastErr = err;
     }
   }
-  throw lastErr || new Error('Tất cả model Gemini Chat đều không phản hồi.');
+  throw firstErr || lastErr || new Error('Tất cả model Gemini Chat đều không phản hồi.');
 }
 
 // ===========================================================================

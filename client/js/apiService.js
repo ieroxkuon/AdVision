@@ -142,6 +142,7 @@ const ApiService = {
 
     const models = this.getPrioritizedGeminiModels();
     let lastErr = null;
+    let firstErr = null;
     const startTime = performance.now();
 
     for (const modelName of models) {
@@ -202,6 +203,7 @@ const ApiService = {
           return textResult;
         }
       } catch (e) {
+        if (!firstErr) firstErr = e;
         lastErr = e;
         console.warn(`[Gemini Model] ${modelName} lỗi:`, e.message);
       }
@@ -215,7 +217,7 @@ const ApiService = {
       error: lastErr?.message
     });
 
-    throw lastErr || new Error("Không thể kết nối với Gemini Vision API");
+    throw firstErr || lastErr || new Error("Không thể kết nối với Gemini Vision API");
   },
 
   // ===========================================================================
@@ -224,6 +226,7 @@ const ApiService = {
   async callGeminiMultiTurnChat(apiKey, newText, systemPrompt, conversationHistory = [], activeImageData = null) {
     const models = this.getPrioritizedGeminiModels();
     let lastErr = null;
+    let firstErr = null;
     const startTime = performance.now();
 
     const contents = [];
@@ -311,6 +314,7 @@ const ApiService = {
           return textResult;
         }
       } catch (e) {
+        if (!firstErr) firstErr = e;
         lastErr = e;
       }
     }
@@ -323,7 +327,7 @@ const ApiService = {
       error: lastErr?.message
     });
 
-    throw lastErr || new Error("Không thể kết nối với Gemini Chat API");
+    throw firstErr || lastErr || new Error("Không thể kết nối với Gemini Chat API");
   },
 
   // ===========================================================================
@@ -569,6 +573,7 @@ const ApiService = {
     }
     const models = this.getPrioritizedGeminiModels();
     let lastErr = null;
+    let firstErr = null;
     for (const modelName of models) {
       try {
         const textResult = await this.executeWithRetry(async () => {
@@ -600,10 +605,11 @@ const ApiService = {
           return textResult;
         }
       } catch (e) {
+        if (!firstErr) firstErr = e;
         lastErr = e;
       }
     }
-    throw lastErr || new Error("Không thể so sánh đa ảnh qua Gemini API");
+    throw firstErr || lastErr || new Error("Không thể so sánh đa ảnh qua Gemini API");
   },
 
   // ===========================================================================

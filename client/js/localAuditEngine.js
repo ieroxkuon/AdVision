@@ -28,7 +28,7 @@ const LocalAuditEngine = {
 
   _statusValue(status) {
     if (status === 'pass') return 1;
-    if (status === 'warn') return 0.55;
+    if (status === 'warn') return 0.35;
     if (status === 'fail') return 0.1;
     return null; // info không tính vào điểm
   },
@@ -154,10 +154,10 @@ const LocalAuditEngine = {
       }
       checks.push({
         id: 'wcag_contrast',
-        title: 'Tương phản đọc được (WCAG)',
+        title: 'Tương phản điểm nhấn/nền',
         category: 'color',
         status: wcagStatus,
-        severity: 'critical',
+        severity: 'moderate',
         metric: wcag.contrastRatio || 'n/a',
         evidence: wcag.verdict || '',
         suggestion: wcagSuggestion,

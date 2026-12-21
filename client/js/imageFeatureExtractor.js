@@ -136,7 +136,7 @@ const ImageFeatureExtractor = {
       const d = Math.hypot(focalX - nx, focalY - ny);
       if (d < minDist) minDist = d;
     }
-    const ruleOfThirdsAligned = minDist <= 16;
+    const ruleOfThirdsAligned = minDist <= 10;
     const verdict = ruleOfThirdsAligned
       ? `Tâm thu hút tại (${focalX}%, ${focalY}%) — Vùng ${zoneLabel} (Đạt chuẩn điểm rơi 1/3)`
       : `Tâm thu hút tại (${focalX}%, ${focalY}%) — Vùng ${zoneLabel} (Hơi lệch rìa, nên kéo vào vùng 1/3)`;
@@ -257,7 +257,7 @@ const ImageFeatureExtractor = {
           if (cr > maxContrast) {
             maxContrast = cr;
             accentRgb = rgb;
-            accentPercent = Math.max(5, Math.round((sortedBuckets[i][1] / totalPixels) * 100));
+            accentPercent = Math.round((sortedBuckets[i][1] / totalPixels) * 100);
           }
         }
 
@@ -265,7 +265,7 @@ const ImageFeatureExtractor = {
         const normSum = top1Percent + top2Percent + accentPercent;
         const p1 = Math.round((top1Percent / normSum) * 100);
         const p2 = Math.round((top2Percent / normSum) * 100);
-        const p3 = Math.max(5, 100 - p1 - p2);
+        const p3 = Math.max(0, 100 - p1 - p2);
 
         // Đánh giá quy tắc 60-30-10
         let rule60_30_10Status = "Cân đối hài hòa theo quy tắc 60-30-10";
@@ -279,13 +279,13 @@ const ImageFeatureExtractor = {
         const wcagRatioNum = this._getContrastRatio(top1Rgb, accentRgb);
         const wcagRatio = wcagRatioNum.toFixed(1) + ":1";
 
-        let wcagBadge = "Đạt chuẩn WCAG 2.1 AA (Tương phản cao, rất dễ đọc)";
+        let wcagBadge = "Tương phản điểm nhấn/nền cao (proxy WCAG, dễ đọc)";
         let wcagPass = true;
         if (wcagRatioNum < 3.0) {
-          wcagBadge = "Cảnh báo vi phạm WCAG (<3.0:1) - Độ tương phản yếu, chữ/nút dễ bị chìm";
+          wcagBadge = "Tương phản điểm nhấn/nền rất thấp (<3.0:1) — màu nhấn dễ bị chìm vào nền";
           wcagPass = false;
         } else if (wcagRatioNum < 4.5) {
-          wcagBadge = "Đạt chuẩn WCAG Large Text (3.0:1 - 4.5:1) - Phù hợp cho tiêu đề lớn hoặc nút bấm nổi";
+          wcagBadge = "Tương phản điểm nhấn/nền trung bình (3.0:1 - 4.5:1) — nên tăng độ nổi của CTA";
           wcagPass = true;
         }
 
@@ -405,9 +405,9 @@ const ImageFeatureExtractor = {
   * Màu cấu trúc/sản phẩm: ${p.secondary.hex} (chiếm ~${p.secondary.percent}%)
   * Màu điểm nhấn (Accent/CTA): ${p.accent.hex} (chiếm ~${p.accent.percent}%)
   * Đánh giá quy tắc 60-30-10: ${p.evaluation}
-- Đo độ tương phản thị giác chuẩn WCAG 2.1:
-  * Tỷ lệ tương phản điểm nhấn so với nền: ${t.wcag.contrastRatio}
-  * Đánh giá khả năng đọc (Legibility): ${t.wcag.verdict}
+- Tương phản điểm nhấn/nền (proxy WCAG 2.1):
+  * Tỷ lệ tương phản màu accent so với nền chủ đạo: ${t.wcag.contrastRatio}
+  * Đánh giá khả năng nổi của CTA: ${t.wcag.verdict}
 - Ước lượng mật độ chữ & chi tiết (Meta Ads 20% Rule):
   * ${t.textDensity.verdict}${t.saliency ? `\n- Bản đồ thu hút ánh nhìn (Local Saliency Map):\n  * ${t.saliency.verdict}` : ''}
 - Ánh sáng & Nhiệt độ màu:

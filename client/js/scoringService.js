@@ -34,11 +34,11 @@ const ScoringService = {
 
   // Verdict theo điểm tổng
   getVerdict(total) {
-    if (total >= 8.5) return { label: 'Xuất sắc — Sẵn sàng chạy', color: '#10b981', emoji: '🏆' };
-    if (total >= 7.5) return { label: 'Tốt — Tinh chỉnh nhỏ', color: '#3b82f6', emoji: '✅' };
-    if (total >= 6.0) return { label: 'Trung bình — Cần cải thiện', color: '#f59e0b', emoji: '⚠️' };
-    if (total >= 4.5) return { label: 'Yếu — Cần thiết kế lại', color: '#ef4444', emoji: '🔴' };
-    return { label: 'Rất yếu — Làm lại từ đầu', color: '#7f1d1d', emoji: '💀' };
+    if (total >= 8.5) return { label: 'Xuất sắc, sẵn sàng chạy', color: '#10b981', emoji: '🏆' };
+    if (total >= 7.5) return { label: 'Tốt, chỉ cần tinh chỉnh nhỏ', color: '#3b82f6', emoji: '✅' };
+    if (total >= 6.0) return { label: 'Trung bình, cần cải thiện', color: '#f59e0b', emoji: '⚠️' };
+    if (total >= 4.5) return { label: 'Yếu, cần thiết kế lại', color: '#ef4444', emoji: '🔴' };
+    return { label: 'Rất yếu, nên làm lại từ đầu', color: '#7f1d1d', emoji: '💀' };
   },
 
   /**
@@ -184,14 +184,11 @@ const ScoringService = {
     </div>
     <div class="adv-score-meta">
       <div class="adv-score-verdict" style="color:${ringColor}">${v.emoji} ${v.label}</div>
-      <div class="adv-score-file">Rubric 6 tiêu chí ${fileLabel}</div>
+      <div class="adv-score-file">${fileLabel}</div>
       ${scoreData._fallback ? '<div class="adv-score-fallback">⚠️ Trích xuất tự động</div>' : ''}
     </div>
   </div>
   <div class="adv-score-rows">${rows}</div>
-  <div class="adv-score-footer">
-    <span>AdVision Rubric v1 · Chấm điểm định lượng theo bộ quy chuẩn thiết kế</span>
-  </div>
 </div>`;
   }
 };

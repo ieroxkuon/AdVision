@@ -87,6 +87,7 @@ const ComparisonContext = {
   regionInstruction() {
     return 'Nếu xác định được vị trí lỗi cụ thể, cuối câu trả lời thêm tối đa 3 dòng riêng theo mẫu REGION {"image":1,"type":"contrast","box":[0.1,0.2,0.3,0.15],"issue":"Lý do","fix":"Cách sửa"}. ' +
       'image là số thứ tự ảnh bắt đầu từ 1; type là một trong: text (chữ), contrast (màu/tương phản), cta (nút kêu gọi), layout (bố cục), brand (thương hiệu/logo), other. ' +
+      'type phải khớp bản chất lỗi: lỗi màu/tương phản/chìm nền chọn contrast, lỗi chữ nhỏ hoặc quá nhiều chữ chọn text, lỗi nút hành động chọn cta — không gán nhầm. ' +
       'box là [x,y,rộng,cao] chuẩn hóa từ 0 đến 1 theo ảnh gốc. Nếu lỗi ảnh hưởng toàn ảnh hoặc không xác định được vị trí, dùng "box":null — hệ thống sẽ báo rõ là nhận xét toàn ảnh. ' +
       'Chỉ đánh dấu khi có căn cứ nhìn thấy. Các dòng REGION chỉ dành cho giao diện.';
   },

@@ -89,6 +89,15 @@ const ClaimVerifier = {
         // Lưu ý: contrastRatio là proxy palette (màu chủ đạo vs màu tương phản cao nhất),
         // KHÔNG phải đo tương phản chữ-trên-nền thật -> verdict mang tính gợi ý đối chiếu.
         const measured = `${ratio.toFixed(1)}:1 (proxy)`;
+        // Proxy này đo tương phản MÀU ĐIỂM NHẤN vs MÀU NỀN — không đo được
+        // tương phản chữ-trên-nền thật. Claim riêng về độ đọc của chữ/tiêu đề
+        // không đủ căn cứ đối chiếu -> unverifiable (tránh false "mâu thuẫn").
+        const s = claim._sentence || '';
+        const aboutText = /chữ|text|tiêu đề|headline|font|dễ đọc|khó đọc|legibility/i.test(s);
+        const aboutAccent = /nút|cta|điểm nhấn|màu nhấn|nổi bật|accent/i.test(s);
+        if (aboutText && !aboutAccent) {
+          return { verdict: 'unverifiable', measured, detail: 'Số đo là proxy palette (điểm nhấn/nền), không đo tương phản chữ-trên-nền — không đủ căn cứ phán xét claim này.' };
+        }
         if (claim.polarity === 'negative') {
           // Claim "tương phản kém" — bị bác nếu số đo đạt >= 4.5
           return ratio >= 4.5

@@ -82,8 +82,11 @@ const AppController = {
             ? PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName)
             : (this.state.userName || "bạn");
 
-          const welcomeBack = `Chào ${callName}, phiên thẩm định mới đã sẵn sàng. Bạn có thể gửi ảnh quảng cáo hoặc đặt câu hỏi cho mình.`;
-          UIController.streamLines([welcomeBack]);
+          const welcomeBack = [
+            `Chào ${callName}, phiên chat mới rồi.`,
+            "Bạn gửi ảnh cần thẩm định hoặc hỏi mình về thiết kế quảng cáo nhé."
+          ];
+          UIController.streamLines(welcomeBack);
         }
       }
 
@@ -135,8 +138,9 @@ const AppController = {
     const greetingLines = (window.PersonaPrompt && PersonaPrompt.getInitialGreetingLines)
       ? PersonaPrompt.getInitialGreetingLines()
       : [
-          "Chào bạn, mình là Nguyễn Hoàng An - Cố vấn Thẩm định Thị giác Quảng cáo.",
-          "Bạn có thể gửi ảnh cần thẩm định hoặc trao đổi với mình về chiến dịch đang triển khai."
+          "Chào bạn, mình là Hoàng An.",
+          "Mình là chuyên gia thẩm định hình ảnh quảng cáo, đánh giá tổng thể, chỉ ra điểm cần cải thiện và gợi ý cách chỉnh sửa cụ thể.",
+          "Bạn gửi ảnh cần thẩm định hoặc hỏi mình bất cứ điều gì về thiết kế quảng cáo nhé."
         ];
     await UIController.streamLines(greetingLines);
 
@@ -517,16 +521,15 @@ const AppController = {
   },
 
   // Claim Verification Layer: đối chiếu nhận xét định lượng của VLM với số đo
-  // cục bộ SAU khi nhận response — VLM chấm thuần trên ảnh, verifier bắt mâu thuẫn.
-  _verifyAndRenderClaims(responseText, img) {
+  // cục bộ SAU khi nhận response — chạy ngầm để lưu bằng chứng cho báo cáo,
+  // KHÔNG render thẻ trong chat (chat giữ phong cách hội thoại thuần).
+  _verifyClaims(responseText, img) {
     if (!window.ClaimVerifier || !img || !img.features || !img.features.telemetry || !responseText) return;
     const result = window.ClaimVerifier.verify(responseText, img.features, {
       platform: this.state.userPlatform,
       campaignGoal: this.state.campaignGoal
     });
     img.claimVerification = result;
-    const html = window.ClaimVerifier.renderVerificationCard(result);
-    if (html && UIController.appendRawHtml) UIController.appendRawHtml(html);
   },
 
   async showRedesignGuide({ alreadyShown = false, userText = '', imageSpecified = false } = {}) {
@@ -634,7 +637,7 @@ const AppController = {
     this.state.conversationHistory.push({ role: 'user', text: topicLabels[topic] || topic });
     this.state.conversationHistory.push({ role: 'model', text: apiResponse });
     this.state.conversationStage = 'deep_dive';
-    this._verifyAndRenderClaims(apiResponse, this.state.activeImageData);
+    this._verifyClaims(apiResponse, this.state.activeImageData);
 
     const lines = apiResponse.split('\n')
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
@@ -733,7 +736,7 @@ const AppController = {
     this.state.conversationHistory.push({ role: 'user', text: actionLabels[actionType] || actionType });
     this.state.conversationHistory.push({ role: 'model', text: apiResponse });
     this.state.conversationStage = 'actionable';
-    this._verifyAndRenderClaims(apiResponse, this.state.activeImageData);
+    this._verifyClaims(apiResponse, this.state.activeImageData);
 
     const lines = apiResponse.split('\n')
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
@@ -763,9 +766,8 @@ const AppController = {
     }
 
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
-    UIController.appendUserMessage("📊 Chấm điểm định lượng theo Rubric 6 tiêu chí", []);
-    const rulebookSize = (window.RulesService && window.RulesService.rules) ? window.RulesService.rules.length : '';
-    UIController.showTypingIndicator(`Đang đối chiếu ${rulebookSize} quy chuẩn và chấm điểm 6 tiêu chí...`);
+    UIController.appendUserMessage("Chấm điểm ảnh này", []);
+    UIController.showTypingIndicator("Đang chấm điểm ảnh...");
 
     // Audit cục bộ deterministic vẫn chạy để lưu bằng chứng đo (UI card + báo cáo
     // + Claim Verification), nhưng KHÔNG đưa vào prompt — VLM chấm thuần trên ảnh.
@@ -829,7 +831,7 @@ const AppController = {
         }
       } catch (e) { }
 
-      this.state.conversationHistory.push({ role: 'user', text: '📊 Chấm điểm định lượng theo Rubric 6 tiêu chí' });
+      this.state.conversationHistory.push({ role: 'user', text: 'Chấm điểm ảnh này' });
       this.state.conversationHistory.push({ role: 'model', text: lines.join('\n') });
       this._persistCurrentSession();
 
@@ -933,8 +935,6 @@ ${ComparisonContext.regionInstruction()}`;
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
 
     await UIController.streamLines(lines);
-    const regionHtml = ComparisonContext.renderRegions(parsed.regions, imgs);
-    if (regionHtml && UIController.appendRawHtml) UIController.appendRawHtml(regionHtml);
     this._persistCurrentSession();
   },
 
@@ -952,7 +952,7 @@ ${ComparisonContext.regionInstruction()}`;
     }
 
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
-    UIController.showTypingIndicator("Nguyễn Hoàng An đang tổng hợp Báo cáo Thẩm định Thị giác...");
+    UIController.showTypingIndicator("Đang tổng hợp báo cáo thẩm định...");
 
     const comparisonImages = !imageOnly && this.state.sessionImages.length > 1 ? this.state.sessionImages : null;
     const promptText = comparisonImages
@@ -971,7 +971,7 @@ Hãy tổng hợp một Báo cáo Thẩm định Thị giác Chuyên sâu có c�
 4. KẾ HOẠCH HÀNH ĐỘNG 3 BƯỚC (ACTION PLAN CHO DESIGNER).
 5. KẾT LUẬN & KHUYẾN NGHỊ CUỐI CÙNG.
 
-Văn phong sắc sảo, đĩnh đạc của một Giám đốc Nghệ thuật, gãy gọn, không dùng từ ngữ giáo điều phô trương, hoàn toàn tập trung vào giải pháp thực tế.`;
+Văn phong rõ ràng, tự nhiên, tập trung vào giải pháp thực tế.`;
 
     let apiResponse = '';
     try {
@@ -1089,7 +1089,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     } catch (err) {
       UIController.hideTypingIndicator();
       await UIController.streamLines([
-        `Mình đã chạy xong bước chỉnh ảnh cục bộ ở trên (WCAG: ${optResult.delta.wcagBefore.toFixed(1)}:1 sang ${optResult.delta.wcagAfter.toFixed(1)}:1). Bạn có thể bấm "Tải bản tối ưu" để lưu về nhé!`
+        `Mình đã chạy xong bước chỉnh ảnh cục bộ ở trên. Bạn có thể bấm "Tải bản tối ưu" để lưu về nhé!`
       ]);
     }
   },
@@ -1291,33 +1291,19 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         const currentImg = sentImages[i];
         this.state.activeImageData = currentImg;
 
-        // HIỂN THỊ THẺ ĐO ĐẠC THỊ GIÁC CỤC BỘ (LOCAL VISION TELEMETRY CARD)
-        // Bằng chứng thực nghiệm của Tầng Cảm nhận độc lập (Perception Layer - Tự xây dựng cục bộ)
-        if (window.ImageFeatureExtractor && currentImg.features) {
-          const telemetryHtml = window.ImageFeatureExtractor.renderTelemetryBadge(currentImg.features);
-          if (telemetryHtml && UIController.appendRawHtml) {
-            UIController.appendRawHtml(telemetryHtml);
-          }
-        }
-
-        // HIỂN THỊ THẺ AUDIT CỤC BỘ DETERMINISTIC (LOCAL AUDIT ENGINE)
-        // Map telemetry -> checklist vi phạm/đạt theo bộ quy chuẩn thiết kế + Local Readiness Score
+        // Audit cục bộ deterministic vẫn chạy NGẦM để lưu bằng chứng đo cho
+        // báo cáo xuất (reportExporter) — KHÔNG hiển thị thẻ trong chat.
         if (window.LocalAuditEngine && currentImg.features) {
-          const audit = window.LocalAuditEngine.audit(currentImg.features, {
+          currentImg.localAudit = window.LocalAuditEngine.audit(currentImg.features, {
             platform: this.state.userPlatform,
             campaignGoal: this.state.campaignGoal,
             userQuery: text
           });
-          currentImg.localAudit = audit;
-          const auditHtml = window.LocalAuditEngine.renderAuditCard(audit);
-          if (auditHtml && UIController.appendRawHtml) {
-            UIController.appendRawHtml(auditHtml);
-          }
         }
 
         const indicatorText = sentImages.length > 1
-          ? `Đang xem ảnh ${i + 1}/${sentImages.length}...`
-          : `Đang xem ảnh...`;
+          ? `Đang thẩm định ảnh ${i + 1}/${sentImages.length}...`
+          : `Đang thẩm định ảnh...`;
         UIController.showTypingIndicator(indicatorText);
 
         const imgSystemPrompt = this._buildVisionSystemPromptWithRag(callName, currentImg.features, text);
@@ -1359,7 +1345,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
               UIController.hideTypingIndicator();
               const retryParsed = ComparisonContext.extractRegions(retryResp, 1);
               retryImg.visualRegions = retryParsed.regions;
-              this._verifyAndRenderClaims(retryParsed.text, retryImg);
+              this._verifyClaims(retryParsed.text, retryImg);
               const cleanRetryTurnText = retryText || `Đã gửi hình ảnh quảng cáo (${retryImg.fileName || 'ảnh'}) để thẩm định.`;
               this.state.conversationHistory.push({ role: 'user', text: cleanRetryTurnText });
               this.state.conversationHistory.push({ role: 'model', text: retryParsed.text });
@@ -1371,8 +1357,6 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
                 { text: 'Chỗ nào làm tốt?', action: 'strengths' },
                 { text: 'Chỗ nào chưa ổn?', action: 'weaknesses' }
               ]);
-              const retryHtml = ComparisonContext.renderRegions(retryParsed.regions, [retryImg], i);
-              if (retryHtml && UIController.appendRawHtml) UIController.appendRawHtml(retryHtml);
               this._persistCurrentSession(cleanRetryTurnText);
             } catch (e2) {
               UIController.hideTypingIndicator();
@@ -1387,7 +1371,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         const parsedImage = ComparisonContext.extractRegions(apiResponse, 1);
         apiResponse = parsedImage.text;
         currentImg.visualRegions = parsedImage.regions;
-        this._verifyAndRenderClaims(apiResponse, currentImg);
+        this._verifyClaims(apiResponse, currentImg);
         const cleanUserTurnText = text || `Đã gửi hình ảnh quảng cáo (${currentImg.fileName || 'ảnh'}) để thẩm định.`;
         this.state.conversationHistory.push({ role: 'user', text: cleanUserTurnText });
         this.state.conversationHistory.push({ role: 'model', text: apiResponse });
@@ -1442,8 +1426,6 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         }
 
         await UIController.streamLines(lines, quickActions);
-        const regionHtml = ComparisonContext.renderRegions(parsedImage.regions, [currentImg], i);
-        if (regionHtml && UIController.appendRawHtml) UIController.appendRawHtml(regionHtml);
         // Cập nhật giai đoạn sau khi hiển thị overview
         if (isLast) {
           this.state.conversationStage = 'image_overview';
@@ -1664,10 +1646,13 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         ? PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName)
         : (this.state.userName || "bạn");
       
-      const welcomeMsg = (window.PersonaPrompt && PersonaPrompt.getNewChatGreeting)
+      const welcomeLines = (window.PersonaPrompt && PersonaPrompt.getNewChatGreeting)
         ? PersonaPrompt.getNewChatGreeting(callName)
-        : `Chào ${callName}, phiên thẩm định mới đã sẵn sàng. Bạn có thể gửi ảnh quảng cáo hoặc đặt câu hỏi cho mình.`;
-      UIController.streamLines([welcomeMsg]);
+        : [
+            `Chào ${callName}, phiên chat mới rồi.`,
+            "Bạn gửi ảnh cần thẩm định hoặc hỏi mình về thiết kế quảng cáo nhé."
+          ];
+      UIController.streamLines(welcomeLines);
       this.updateSystemStatus();
     } else {
       this.state.conversationStage = 'idle';
@@ -1687,14 +1672,6 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
     // Xóa sạch khung chat
     UIController.elements.chatContainer.innerHTML = '';
-
-    // Khôi phục thẻ đo đạc thị giác cục bộ nếu ảnh có lưu telemetry
-    if (this.state.activeImageData?.features && window.ImageFeatureExtractor) {
-      const telemetryHtml = window.ImageFeatureExtractor.renderTelemetryBadge(this.state.activeImageData.features);
-      if (telemetryHtml && UIController.appendRawHtml) {
-        UIController.appendRawHtml(telemetryHtml);
-      }
-    }
 
     // Khôi phục thẻ điểm Rubric 6 tiêu chí nếu phiên đã từng chấm điểm
     if (this.state.activeImageData?.scoreData && window.ScoringService) {
@@ -1723,19 +1700,12 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
       }
     }
 
-    const restoredImages = this.state.sessionImages.length
-      ? this.state.sessionImages : (this.state.activeImageData ? [this.state.activeImageData] : []);
-    restoredImages.forEach((img, index) => {
-      const html = ComparisonContext.renderRegions(img.visualRegions || [], [img], index);
-      if (html && UIController.appendRawHtml) UIController.appendRawHtml(html);
-    });
-
     // Hiển thị thông báo nhẹ
     const noticeHtml = `
       <div class="my-4 text-center">
         <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-[#E5E2D9]/70 dark:bg-[#2C2B27]/70 text-[#6E6D69] dark:text-[#9A9892] border border-[#E5E2D9] dark:border-[#2C2B27]">
           <i class="fa-solid fa-clock-rotate-left text-[#DA7756]"></i>
-          Đã khôi phục đoạn chat: <strong>${UIController.escapeHtml(session.title || 'Phiên thẩm định')}</strong>. Bạn có thể tiếp tục nhắn tin trao đổi với Nguyễn Hoàng An!
+          Đã khôi phục đoạn chat: <strong>${UIController.escapeHtml(session.title || 'Phiên chat')}</strong>. Bạn có thể tiếp tục nhắn tin với Hoàng An!
         </span>
       </div>
     `;

@@ -279,7 +279,7 @@ async function runSystemUnitTests() {
       appliedActions: ["Tăng tương phản (+24%)"],
       delta: { wcagBefore: 2.8, wcagAfter: 5.2, wcagDiff: 2.4 }
     });
-    runner.assert(cmpHtml.includes("2.8:1 → 5.2:1 (+2.4)") && cmpHtml.includes("optimized_ad.jpg"), "Comparison Card thiếu delta");
+    runner.assert(cmpHtml.includes("optimized_ad.jpg") && !cmpHtml.includes("WCAG:"), "Comparison Card thiếu ảnh tối ưu hoặc còn lộ số đo");
   });
 
   await runner.test("_computeSaliencyFromRgba xác định đúng vùng điểm nhấn nổi bật ở góc trên-trái (1/3)", () => {

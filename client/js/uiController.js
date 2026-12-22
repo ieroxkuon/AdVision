@@ -95,44 +95,9 @@ const UIController = {
     }
   },
 
-  // Cập nhật huy hiệu thông tin người dùng ở thanh công cụ
-  updateUserBadge(userName, userIndustry, userPlatform = "") {
-    const { userInfoBadge, badgeUserName, badgeIndustryContainer, badgeIndustryName } = this.elements;
-    if (!userInfoBadge) return;
-
-    if (userName) {
-      badgeUserName.textContent = userName;
-      userInfoBadge.classList.remove('hidden');
-      userInfoBadge.classList.add('flex');
-
-      if (userIndustry) {
-        badgeIndustryName.textContent = userIndustry;
-        badgeIndustryContainer.classList.remove('hidden');
-      } else {
-        badgeIndustryContainer.classList.add('hidden');
-      }
-
-      // Hiển thị badge kênh quảng cáo nếu đã có
-      let platformBadge = document.getElementById('badge-platform-container');
-      if (userPlatform) {
-        if (!platformBadge) {
-          platformBadge = document.createElement('span');
-          platformBadge.id = 'badge-platform-container';
-          platformBadge.className = 'inline-flex items-center gap-1.5 bg-white dark:bg-cardDark px-2.5 py-1 rounded-full border border-indigo-200/80 dark:border-indigo-900/60 shadow-sm';
-          platformBadge.innerHTML = `<i class="fa-solid fa-mobile-screen text-indigo-400 text-[11px]"></i> <span class="font-medium text-indigo-700 dark:text-indigo-300 text-xs">${userPlatform}</span>`;
-          userInfoBadge.appendChild(platformBadge);
-        } else {
-          const span = platformBadge.querySelector('span');
-          if (span) span.textContent = userPlatform;
-        }
-      } else if (platformBadge) {
-        platformBadge.remove();
-      }
-    } else {
-      userInfoBadge.classList.add('hidden');
-      userInfoBadge.classList.remove('flex');
-    }
-  },
+  // Tag ngữ cảnh (tên/ngành/nền tảng) đã bỏ khỏi UI theo yêu cầu ChatGPT-style:
+  // thông tin vẫn được AI dùng nội bộ trong prompt, không hiển thị chip gây nhiễu.
+  updateUserBadge() {},
 
   // Cập nhật gợi ý placeholder trong ô nhập liệu theo stage hội thoại
   updateInputPlaceholder(userName, userIndustry, callName, attachedCount = 0, stage = 'idle') {
@@ -146,25 +111,7 @@ const UIController = {
       return;
     }
 
-    // Placeholder thông minh theo từng stage hội thoại
-    switch (stage) {
-      case 'image_overview':
-      case 'deep_dive':
-      case 'actionable':
-        input.placeholder = `Hỏi thêm về ảnh hoặc chọn gợi ý bên trên...`;
-        return;
-      default:
-        break;
-    }
-
-    // Fallback khi chưa có ảnh
-    if (!userName) {
-      input.placeholder = "Nhập tên hoặc cách xưng hô bạn muốn để tiện trao đổi...";
-    } else if (!userIndustry) {
-      input.placeholder = `Sản phẩm ${callName} đang làm thuộc ngành nào (ví dụ: F&B đồ ăn, thời trang, mỹ phẩm...)?`;
-    } else {
-      input.placeholder = "Nhắn tin trao đổi hoặc bấm 📎 để gửi ảnh quảng cáo...";
-    }
+    input.placeholder = "Nhắn tin cho Hoàng An, gửi ảnh hoặc đặt câu hỏi...";
   },
 
   // Hiển thị danh sách thumbnail ảnh đã chọn
@@ -280,21 +227,14 @@ const UIController = {
     if (el) el.remove();
   },
 
-  // Phân loại dòng văn bản để định dạng trực quan
+  // Phân loại dòng văn bản — ChatGPT-style: chỉ đoạn văn, gạch đầu dòng và tiêu đề in đậm.
+  // Không còn các loại thẻ màu (score/flaw/strength/question...) gây nhiễu hội thoại.
   classifyLine(line) {
-    if (/^\[GỢI Ý PROMPT.*?\]\s*$/i.test(line)) return 'redesign-prompt-header';
-    if (/^\[.+\]\s*$/.test(line)) return 'block-header';
-    if (/^📸\s/.test(line)) return 'image-label';
-    if (/^(Đánh giá( tổng quan| sơ bộ)?:?\s*\d+(\.\d+)?\/10|\b\d+(\.\d+)?\/10\s*điểm)/i.test(line)) return 'score-badge';
-    if (/^(Điểm nghẽn|Hạt sạn|Lỗi|Điểm chưa ổn|Vấn đề)(\s+thứ|\s+\d+|:)/i.test(line) || /^-\s*(Điểm nghẽn|Hạt sạn|Lỗi|Điểm chưa ổn)/i.test(line) || /^🔴/.test(line)) return 'flaw-card';
-    if (/^(Điểm sáng|Ưu điểm|Điểm mạnh|Điểm làm tốt)(\s+thứ|\s+\d+|:)/i.test(line) || /^-\s*(Điểm sáng|Ưu điểm|Điểm mạnh)/i.test(line)) return 'strength-card';
-    if (/^(Đề xuất|Khuyến nghị|Bước\s+\d+|Giải pháp)(\s+thứ|\s+\d+|:)/i.test(line) || /^-\s*(Đề xuất|Bước\s+\d+)/i.test(line)) return 'recommendation-card';
-    if (/^(Theo bạn|Bạn muốn|Bạn nghĩ sao|Bạn định|Bạn có muốn)/i.test(line) && line.includes('?')) return 'question-card';
-    if (/^(Đầu tiên|Thứ nhất|Thứ hai|Thứ ba|Tiếp đến|Kế tiếp|Cuối cùng)(,|\s+là|\s+về)/i.test(line)) return 'conversational-point';
     if (/^[^-\[].+:\s*$/.test(line)) return 'section-title';
     if (/^-\s+.+:\s*$/.test(line)) return 'section-title';
     if (/^-\s+.+:/.test(line)) return 'bullet-with-content';
     if (/^-\s+/.test(line)) return 'bullet';
+    if (/^\d+[.)]\s+/.test(line)) return 'bullet';
     return 'paragraph';
   },
 
@@ -358,8 +298,6 @@ const UIController = {
     this.elements.chatContainer.insertAdjacentHTML('beforeend', html);
     const container = document.getElementById(messageWrapperId);
 
-    let isInsidePromptBlock = false;
-
     for (let i = 0; i < linesArray.length; i++) {
       const line = linesArray[i].trim();
       if (!line) continue;
@@ -368,162 +306,7 @@ const UIController = {
       const el = document.createElement('div');
       el.className = 'fade-in-text';
 
-      // 1. Khối Prompt Tái thiết kế
-      if (type === 'redesign-prompt-header') {
-        isInsidePromptBlock = true;
-        el.className = 'mt-3 p-3.5 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white border border-slate-700 shadow-md space-y-2.5';
-        el.innerHTML = `
-          <div class="flex items-center justify-between border-b border-slate-700/80 pb-2">
-            <div class="flex items-center gap-2">
-              <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xs">
-                <i class="fa-solid fa-wand-magic-sparkles"></i>
-              </span>
-              <span class="text-xs font-bold tracking-wide text-slate-200">Prompt Tái Thiết Kế (DALL-E 3 / Midjourney / ChatGPT)</span>
-            </div>
-            <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">Gen AI Ready</span>
-          </div>
-        `;
-        container.appendChild(el);
-        this.scrollToBottom();
-        await this.delay(60);
-        continue;
-      }
-
-      if (isInsidePromptBlock) {
-        if (type === 'block-header') {
-          isInsidePromptBlock = false;
-        } else {
-          const promptBox = document.createElement('div');
-          promptBox.className = 'p-3 bg-black/40 rounded-xl border border-slate-700/60 font-mono text-xs text-emerald-300 leading-relaxed space-y-2 select-all break-words';
-          
-          const cleanPromptText = line.replace(/^(Prompt.*?:\s*)/i, '').replace(/^[\\"\']+|[\\"\']+$/g, '');
-          promptBox.textContent = cleanPromptText;
-
-          const copyBtn = document.createElement('button');
-          copyBtn.type = 'button';
-          copyBtn.className = 'mt-2 text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/80 transition-all flex items-center gap-1.5 shadow-sm';
-          copyBtn.innerHTML = `<i class="fa-regular fa-copy text-xs"></i> <span>Sao chép Prompt cho ChatGPT</span>`;
-          copyBtn.addEventListener('click', () => this.copyToClipboard(copyBtn, cleanPromptText));
-
-          const wrapper = container.lastElementChild;
-          if (wrapper && wrapper.classList.contains('bg-gradient-to-br')) {
-            wrapper.appendChild(promptBox);
-            wrapper.appendChild(copyBtn);
-          } else {
-            container.appendChild(promptBox);
-            container.appendChild(copyBtn);
-          }
-
-          this.scrollToBottom();
-          await this.delay(60);
-          continue;
-        }
-      }
-
-      // 2. Thẻ Đánh giá & Điểm số tổng quan (Score Badge)
-      if (type === 'score-badge') {
-        el.className = 'my-1.5 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/80 text-amber-900 dark:text-amber-200 text-sm font-semibold shadow-xs';
-        el.innerHTML = `<i class="fa-solid fa-award text-amber-500"></i><span>${line}</span>`;
-        container.appendChild(el);
-        this.scrollToBottom();
-        await this.delay(100);
-        continue;
-      }
-
-      // 3. Thẻ Hạt sạn / Điểm chưa ổn (Flaw Card)
-      if (type === 'flaw-card') {
-        el.className = 'mt-2 p-3.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/25 border-l-4 border-rose-500 border-t border-r border-b border-rose-200/60 dark:border-rose-900/40 text-slate-800 dark:text-slate-200 space-y-1 shadow-xs';
-        const colonIdx = line.indexOf(':');
-        if (colonIdx > 0) {
-          const title = line.substring(0, colonIdx).replace(/^-\s*/, '');
-          const desc = line.substring(colonIdx + 1).trim();
-          el.innerHTML = `
-            <div class="flex items-center gap-1.5 font-bold text-rose-700 dark:text-rose-400 text-sm">
-              <i class="fa-solid fa-triangle-exclamation text-xs"></i>
-              <span>${title}</span>
-            </div>
-            <div class="text-[14px] leading-relaxed text-slate-700 dark:text-slate-300"></div>
-          `;
-          container.appendChild(el);
-          const descTarget = el.lastElementChild;
-          await this.streamTextToElement(descTarget, desc);
-          continue;
-        }
-      }
-
-      // 4. Thẻ Điểm sáng / Ưu điểm (Strength Card)
-      if (type === 'strength-card') {
-        el.className = 'mt-2 p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border-l-4 border-emerald-500 border-t border-r border-b border-emerald-200/60 dark:border-emerald-900/40 text-slate-800 dark:text-slate-200 space-y-1 shadow-xs';
-        const colonIdx = line.indexOf(':');
-        if (colonIdx > 0) {
-          const title = line.substring(0, colonIdx).replace(/^-\s*/, '');
-          const desc = line.substring(colonIdx + 1).trim();
-          el.innerHTML = `
-            <div class="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-400 text-sm">
-              <i class="fa-solid fa-circle-check text-xs"></i>
-              <span>${title}</span>
-            </div>
-            <div class="text-[14px] leading-relaxed text-slate-700 dark:text-slate-300"></div>
-          `;
-          container.appendChild(el);
-          const descTarget = el.lastElementChild;
-          await this.streamTextToElement(descTarget, desc);
-          continue;
-        }
-      }
-
-      // 5. Thẻ Đề xuất / Thứ tự sửa (Recommendation Card)
-      if (type === 'recommendation-card') {
-        el.className = 'mt-2 p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/25 border-l-4 border-indigo-500 border-t border-r border-b border-indigo-200/60 dark:border-indigo-900/40 text-slate-800 dark:text-slate-200 space-y-1 shadow-xs';
-        const colonIdx = line.indexOf(':');
-        if (colonIdx > 0) {
-          const title = line.substring(0, colonIdx).replace(/^-\s*/, '');
-          const desc = line.substring(colonIdx + 1).trim();
-          el.innerHTML = `
-            <div class="flex items-center gap-1.5 font-bold text-indigo-700 dark:text-indigo-400 text-sm">
-              <i class="fa-solid fa-lightbulb text-xs"></i>
-              <span>${title}</span>
-            </div>
-            <div class="text-[14px] leading-relaxed text-slate-700 dark:text-slate-300"></div>
-          `;
-          container.appendChild(el);
-          const descTarget = el.lastElementChild;
-          await this.streamTextToElement(descTarget, desc);
-          continue;
-        }
-      }
-
-      // 6. Hộp Câu hỏi tương tác ở cuối (Question Card)
-      if (type === 'question-card') {
-        el.className = 'mt-3 p-3.5 rounded-xl bg-violet-50/70 dark:bg-violet-950/25 border border-violet-200 dark:border-violet-900/50 text-slate-800 dark:text-slate-200 text-[14px] font-medium leading-relaxed flex items-start gap-2.5 shadow-xs';
-        el.innerHTML = `<span class="mt-0.5 w-5 h-5 rounded-full bg-violet-100 dark:bg-violet-900 text-violet-600 dark:text-violet-300 flex items-center justify-center text-[10px] shrink-0 font-bold"><i class="fa-solid fa-comments"></i></span><div></div>`;
-        container.appendChild(el);
-        const textTarget = el.lastElementChild;
-        await this.streamTextToElement(textTarget, line);
-        continue;
-      }
-
-      // 7. Header khối
-      if (type === 'block-header') {
-        el.className += ' text-[13px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 pt-3 pb-1 border-b border-slate-200/60 dark:border-slate-700/40 mb-1';
-        el.textContent = line.replace(/^\[|\]$/g, '');
-        container.appendChild(el);
-        this.scrollToBottom();
-        await this.delay(60);
-        continue;
-      }
-
-      // 8. Nhãn ảnh
-      if (type === 'image-label') {
-        el.className += ' text-sm font-bold text-indigo-600 dark:text-indigo-400 pt-2 pb-1';
-        el.textContent = line;
-        container.appendChild(el);
-        this.scrollToBottom();
-        await this.delay(60);
-        continue;
-      }
-
-      // 9. Tiêu đề mục
+      // 1. Tiêu đề mục in đậm
       if (type === 'section-title') {
         el.className += ' font-semibold text-slate-900 dark:text-white text-[15px] pt-1.5';
         container.appendChild(el);
@@ -531,23 +314,18 @@ const UIController = {
         continue;
       }
 
-      // 10. Điểm nối hội thoại tự nhiên (Đầu tiên, Tiếp đến, Cuối cùng...)
-      if (type === 'conversational-point') {
-        el.className += ' font-semibold text-slate-900 dark:text-white leading-relaxed text-[15px] mt-2.5 pt-1.5 border-t border-slate-100 dark:border-borderDark/40 flex items-start gap-2';
-        el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2 shrink-0"></span><span class="flex-1"></span>`;
-        container.appendChild(el);
-        const target = el.lastElementChild;
-        await this.streamTextToElement(target, line);
-        continue;
-      }
-
-      // 11. Dòng gạch đầu dòng (bullet hoặc bullet có nội dung)
+      // 2. Dòng gạch đầu dòng (kể cả list số "1. ..." — render đồng nhất dạng bullet)
       if (type === 'bullet' || type === 'bullet-with-content') {
         el.className += ' font-normal text-slate-700 dark:text-slate-300 leading-relaxed pl-3 text-[14px] flex items-start gap-2';
         el.innerHTML = `<span class="text-indigo-500 font-bold shrink-0 mt-0.5">•</span><span class="flex-1"></span>`;
         container.appendChild(el);
         const target = el.lastElementChild;
-        await this.streamTextToElement(target, line.replace(/^-\s+/, ''));
+        // Nhãn ngắn đứng đầu dạng "Label: nội dung" → in đậm cho đồng nhất
+        // kể cả khi AI không tự viết **...**
+        const bulletText = line
+          .replace(/^(?:-\s+|\d+[.)]\s+)/, '')
+          .replace(/^([A-ZÀ-ỸĐ][^:：\n]{1,40}):\s*/, '**$1:** ');
+        await this.streamTextToElement(target, bulletText);
         continue;
       }
 
@@ -628,8 +406,21 @@ const UIController = {
       // trước các động từ chỉ hành động nói chuyện — tránh thay nhầm trong từ khác
       .replace(/(?:^|(?<=\s))em(?=\s+(?:thấy|nghĩ|xin|gửi|nhờ|hỏi|cảm ơn))/gi, 'mình')
       .replace(/->|-->|=>|==>|⇒|→|⇄|⇆|⇾|➔|➜|⇢|⇨/g, ' : ')
+      // Hạn chế gạch ngang dài trong văn nói: đổi "—" thành dấu phẩy cho tự nhiên
+      .replace(/\s*,\s*—\s*/g, ', ')
+      .replace(/\s*—\s*/g, ', ')
+      .replace(/,\s*,+/g, ',')
+      .replace(/\s+,/g, ',')
+      .replace(/^,\s+/gm, '')
+      .replace(/,\s*$/gm, '')
       .replace(/^>\s*/gm, '')
       .replace(/>/g, '')
+      // Chuẩn hóa gạch đầu dòng: AI đôi khi trả "* item" hoặc "• item" thay vì "- item"
+      .replace(/^\*(?!\*)\s+/gm, '- ')
+      .replace(/^•\s+/gm, '- ')
+      // Bỏ các dòng tag kỹ thuật [GỢI Ý PROMPT...], [HEADER...] — không hiển thị literal
+      .replace(/^\[GỢI Ý PROMPT.*?\]\s*$/gim, '')
+      .replace(/^\[[^\]\n]{2,60}\]\s*$/gm, '')
       .trim();
   },
 

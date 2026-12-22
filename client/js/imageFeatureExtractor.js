@@ -319,7 +319,7 @@ const ImageFeatureExtractor = {
           }
         }
 
-        const estimatedTextPercent = Math.min(45, Math.max(5, Math.round((textLikeCells / 100) * 100)));
+        const estimatedTextPercent = Math.min(45, Math.round((textLikeCells / 100) * 100));
         let textRuleVerdict = `Mật độ chi tiết/văn bản ước tính ~${estimatedTextPercent}% (Nằm trong vùng an toàn <20%)`;
         let textRulePass = true;
         if (estimatedTextPercent > 20) {
@@ -444,29 +444,29 @@ Hãy sử dụng trực tiếp các số liệu đo đạc khách quan ở trên
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5">
-        <!-- 3 Chip màu 60-30-10 tinh gọn -->
-        <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-claudeSidebar dark:bg-claudeDarkSidebar border border-claudeBorder/50 dark:border-claudeDarkBorder/50" title="Bảng màu chính 60-30-10">
+        <!-- 3 Chip màu theo tỷ lệ đo thực tế -->
+        <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-claudeSidebar dark:bg-claudeDarkSidebar border border-claudeBorder/50 dark:border-claudeDarkBorder/50" title="Màu chủ đạo (nền)">
           <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10" style="background-color: ${p.primary.hex}"></span>
           <span class="font-mono text-[10px] font-semibold">${p.primary.hex}</span>
-          <span class="text-[9px] text-claudeMuted">60%</span>
+          <span class="text-[9px] text-claudeMuted">${p.primary.percent}%</span>
         </div>
 
-        <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-claudeSidebar dark:bg-claudeDarkSidebar border border-claudeBorder/50 dark:border-claudeDarkBorder/50" title="Màu cấu trúc 30%">
+        <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-claudeSidebar dark:bg-claudeDarkSidebar border border-claudeBorder/50 dark:border-claudeDarkBorder/50" title="Màu cấu trúc/sản phẩm">
           <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10" style="background-color: ${p.secondary.hex}"></span>
           <span class="font-mono text-[10px] font-semibold">${p.secondary.hex}</span>
-          <span class="text-[9px] text-claudeMuted">30%</span>
+          <span class="text-[9px] text-claudeMuted">${p.secondary.percent}%</span>
         </div>
 
-        <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-claudeSidebar dark:bg-claudeDarkSidebar border border-claudeBorder/50 dark:border-claudeDarkBorder/50" title="Màu nhấn CTA 10%">
+        <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-claudeSidebar dark:bg-claudeDarkSidebar border border-claudeBorder/50 dark:border-claudeDarkBorder/50" title="Màu điểm nhấn (CTA)">
           <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10" style="background-color: ${p.accent.hex}"></span>
           <span class="font-mono text-[10px] font-semibold">${p.accent.hex}</span>
-          <span class="text-[9px] text-claudeMuted">10%</span>
+          <span class="text-[9px] text-claudeMuted">${p.accent.percent}%</span>
         </div>
 
-        <!-- Badge Tương phản WCAG & Mật độ chữ -->
-        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border ${wcagColorClass} text-[10px] font-medium" title="Chuẩn tương phản WCAG 2.1">
+        <!-- Badge Tương phản proxy palette & Mật độ chữ -->
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border ${wcagColorClass} text-[10px] font-medium" title="Proxy tương phản màu điểm nhấn/nền (không phải đo tương phản chữ)">
           <i class="fa-solid fa-eye-low text-[9px]"></i>
-          WCAG: <strong>${t.wcag.contrastRatio}</strong>
+          Tương phản: <strong>${t.wcag.contrastRatio}</strong>
         </span>
 
         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border ${textDensityColorClass} text-[10px] font-medium" title="Mật độ diện tích chữ (chuẩn Meta <20%)">
@@ -584,19 +584,14 @@ Hãy sử dụng trực tiếp các số liệu đo đạc khách quan ở trên
    */
   renderOptimizationComparison(optResult) {
     if (!optResult || !optResult.before || !optResult.after) return "";
-    const { before, after, optimizedImage, appliedActions, delta } = optResult;
-    const diffSign = delta.wcagDiff >= 0 ? "+" : "";
-    const diffColor = delta.wcagDiff >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400";
+    const { before, after, optimizedImage, appliedActions } = optResult;
 
     return `
     <div class="my-3 p-3.5 rounded-2xl bg-white/80 dark:bg-[#20201D]/80 border border-claudeBorder dark:border-claudeDarkBorder shadow-sm max-w-2xl space-y-3">
       <div class="flex items-center justify-between border-b border-claudeBorder/60 dark:border-claudeDarkBorder/60 pb-2">
         <span class="flex items-center gap-2 text-xs font-bold text-claudeText dark:text-claudeDarkText">
           <i class="fa-solid fa-wand-magic-sparkles text-claudeCoral"></i>
-          Vòng lặp Tối ưu Hóa (Before → After)
-        </span>
-        <span class="text-[11px] font-mono font-semibold ${diffColor}">
-          WCAG: ${delta.wcagBefore.toFixed(1)}:1 → ${delta.wcagAfter.toFixed(1)}:1 (${diffSign}${delta.wcagDiff.toFixed(1)})
+          Bản tối ưu đề xuất
         </span>
       </div>
 
@@ -604,12 +599,10 @@ Hãy sử dụng trực tiếp các số liệu đo đạc khách quan ở trên
         <div class="space-y-1">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-claudeMuted">Bản gốc (Before)</div>
           <img src="${before.dataUrl}" alt="Ảnh gốc" class="w-full h-36 object-cover rounded-xl border border-claudeBorder dark:border-claudeDarkBorder" />
-          <div class="text-[10px] text-claudeMuted font-mono">Sáng: ${before.telemetry?.environment?.brightness} | WCAG: ${before.telemetry?.wcag?.contrastRatio}</div>
         </div>
         <div class="space-y-1">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Sau tối ưu (After)</div>
           <img src="${optimizedImage.dataUrl}" alt="Ảnh sau tối ưu" class="w-full h-36 object-cover rounded-xl border-2 border-emerald-500/40" />
-          <div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">Sáng: ${after.telemetry?.environment?.brightness} | WCAG: ${after.telemetry?.wcag?.contrastRatio}</div>
         </div>
       </div>
 

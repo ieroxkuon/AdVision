@@ -42,8 +42,16 @@ function test(name, fn) {
 
 console.log('ClaimVerifier unit tests');
 
-test('claim tương phản âm bị contradicted khi số đo WCAG đạt 5.2:1', () => {
+test('claim tương phản chữ-thuần unverifiable — proxy palette không đo chữ-trên-nền', () => {
   const r = ClaimVerifier.verify('Nhìn chung ảnh ổn, tuy nhiên độ tương phản chữ khá kém, khó đọc trên nền.', baseFeatures(), {});
+  const c = r.claims.find(x => x.metric === 'contrast');
+  assert.ok(c, 'phải trích được claim contrast');
+  assert.strictEqual(c.verdict, 'unverifiable');
+  assert.ok(c.measured.includes('5.2'));
+});
+
+test('claim tương phản điểm nhấn/nút CTA âm bị contradicted khi số đo đạt 5.2:1', () => {
+  const r = ClaimVerifier.verify('Nhìn chung ảnh ổn, tuy nhiên nút CTA bị chìm vào nền, màu nhấn nổi bật kém rõ.', baseFeatures(), {});
   const c = r.claims.find(x => x.metric === 'contrast');
   assert.ok(c, 'phải trích được claim contrast');
   assert.strictEqual(c.verdict, 'contradicted');

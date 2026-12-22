@@ -74,7 +74,7 @@ const AppController = {
       // Server env có thể đã cấu hình sẵn AI key -> refresh trạng thái khi health check xong
       AdvConfig.refreshServerStatus().then(() => this.updateSystemStatus());
 
-      if (route.name !== 'chat') {
+      if (route.name !== 'chat' && route.name !== 'share') {
         if (!currentUser) {
           this.playInitialGreeting();
         } else {
@@ -131,18 +131,22 @@ const AppController = {
 
   // Lời chào mở đầu (đa dạng ngẫu nhiên tự nhiên + Adaptive Delay)
   async playInitialGreeting() {
+    UIController.cancelActiveStream?.();
     UIController.elements.chatContainer.innerHTML = '';
     UIController.showTypingIndicator();
     await UIController.waitAdaptiveDelay(0, 800);
     UIController.hideTypingIndicator();
+    const knownName = this.state.userName && !/^(food|quán ăn|đồ ăn|shop|fb)$/i.test(this.state.userName) ? this.state.userName : '';
     const greetingLines = (window.PersonaPrompt && PersonaPrompt.getInitialGreetingLines)
-      ? PersonaPrompt.getInitialGreetingLines()
+      ? PersonaPrompt.getInitialGreetingLines(knownName)
       : [
-          "Chào bạn, mình là Hoàng An.",
+          knownName ? `Chào ${knownName}, mình là Hoàng An.` : "Chào bạn, mình là Hoàng An.",
           "Mình là chuyên gia thẩm định hình ảnh quảng cáo, đánh giá tổng thể, chỉ ra điểm cần cải thiện và gợi ý cách chỉnh sửa cụ thể.",
           "Bạn gửi ảnh cần thẩm định hoặc hỏi mình bất cứ điều gì về thiết kế quảng cáo nhé."
         ];
     await UIController.streamLines(greetingLines);
+    // Lưu lời chào vào lịch sử để phiên chat luôn đầy đủ từ đầu
+    this.state.conversationHistory.push({ role: 'model', text: greetingLines.join('\n') });
 
     // Hiển thị gợi ý cài đặt API Key nếu chưa có nguồn AI nào (user key hoặc server env)
     await AdvConfig.refreshServerStatus();
@@ -436,7 +440,7 @@ const AppController = {
     const topicKeys = [
       'first_impression', 'strengths', 'weaknesses', 'fix_order',
       'layout', 'typography', 'pros_cons', 'suggestions',
-      'platform_fb', 'platform_tiktok', 'redesign_prompt', 'compare'
+      'platform_fb', 'platform_tiktok', 'redesign_prompt', 'compare', 'regions'
     ];
     if (topicKeys.includes(actionKey)) {
       this.handleFollowUpTopic(actionKey);
@@ -532,6 +536,46 @@ const AppController = {
     img.claimVerification = result;
   },
 
+  // Nhận diện ý định người dùng muốn xem khoanh vùng lỗi trực quan trên ảnh
+  _wantsRegionView(text = '') {
+    const s = (text || '').normalize('NFC').toLowerCase();
+    return /(?:khoanh(?:\s+vùng)?|đánh dấu|chỉ ra (?:vị trí|vùng|chỗ)|vị trí (?:lỗi|cần sửa|cần cải thiện|cần chú ý)|vùng (?:nào )?(?:lỗi|cần sửa|cần cải thiện|cần chú ý)|ở đâu (?:lỗi|sai|cần sửa)|trên ảnh (?:ở )?đâu|xem (?:các )?vùng)/u.test(s);
+  },
+
+  // Tách dòng REGION kỹ thuật khỏi văn bản hiển thị và lưu vùng lỗi vào ảnh
+  _applyChatRegions(apiResponse, imageCount = 1) {
+    const parsed = ComparisonContext.extractRegions(apiResponse, imageCount);
+    if (!parsed.regions.length) return parsed.text;
+    const imgs = (Array.isArray(this.state.sessionImages) && this.state.sessionImages.length > 1)
+      ? this.state.sessionImages
+      : (this.state.activeImageData ? [this.state.activeImageData] : []);
+    parsed.regions.forEach(r => {
+      const target = imgs[r.index] || imgs[0];
+      if (!target) return;
+      const rest = (target.visualRegions || []).filter(x => x.issue !== r.issue);
+      target.visualRegions = rest.concat([{ ...r, index: 0 }]);
+    });
+    return parsed.text;
+  },
+
+  // Hiển thị bảng khoanh vùng lỗi trực quan trên ảnh (chỉ khi người dùng yêu cầu)
+  _renderRegionBoards() {
+    const imgs = (Array.isArray(this.state.sessionImages) && this.state.sessionImages.length)
+      ? this.state.sessionImages
+      : (this.state.activeImageData ? [this.state.activeImageData] : []);
+    let html = '';
+    let offset = 0;
+    imgs.forEach(img => {
+      const regs = img && Array.isArray(img.visualRegions) ? img.visualRegions : [];
+      if (!regs.length) return;
+      html += ComparisonContext.renderRegions(
+        regs.map(r => ({ ...r, index: 0 })), [img], offset
+      );
+      offset++;
+    });
+    if (html) UIController.appendRawHtml(html);
+  },
+
   async showRedesignGuide({ alreadyShown = false, userText = '', imageSpecified = false } = {}) {
     if (!alreadyShown) UIController.appendUserMessage('Tạo hướng dẫn chỉnh ảnh', []);
     const img = this.state.activeImageData;
@@ -553,41 +597,52 @@ const AppController = {
         .split('\n').map(line => line.trim())
         .filter(line => /(?:tăng|giảm|đổi|dời|nới|căn|chỉnh|bớt|làm rõ)/iu.test(line))
     });
-    const canSuggestCanva = /chữ|logo|màu|bố cục|tiêu đề|khoảng cách/iu.test(
-      userText + ' ' + (img.visualRegions || []).map(r => r.issue + ' ' + r.fix).join(' ')
-    );
-    const intro = (canSuggestCanva ? 'Nếu cần giữ chữ và logo chính xác, bạn có thể chỉnh trực tiếp trong Canva. ' : '') +
-      'Mình đã chuẩn bị yêu cầu để bạn thử chỉnh bằng ChatGPT. Sau khi tạo, bạn nên so sánh lại với ảnh gốc nhé.';
+    const intro = 'Được, mình hiểu bạn muốn một yêu cầu để chỉnh sửa ảnh này. ' +
+      'Mình đã chuẩn bị sẵn nội dung chỉnh sửa, bạn chỉ cần làm theo từng bước bên dưới. ' +
+      'Sau khi tạo xong, bạn nhớ so sánh lại với ảnh gốc để chắc chắn chữ và logo vẫn hiển thị chuẩn nhé.';
     await UIController.streamLines([intro]);
     const id = 'edit-guide-' + Date.now();
-    const safePrompt = UIController.escapeHtml(prompt);
     const validImage = /^image\/(?:jpeg|jpg|png|webp)$/i.test(img.mimeType || '') && /^[A-Za-z0-9+/=]+$/.test(img.base64 || '');
     const download = validImage
       ? `<a class="underline text-sm" download="anh-quang-cao.${img.mimeType.includes('png') ? 'png' : img.mimeType.includes('webp') ? 'webp' : 'jpg'}" href="data:${img.mimeType};base64,${img.base64}">Tải ảnh đã gửi</a>`
       : '';
     UIController.appendRawHtml(`<section id="${id}" class="my-3 p-4 rounded-2xl border border-claudeBorder dark:border-claudeDarkBorder max-w-xl">
-      <p class="font-semibold text-sm mb-2">Hướng dẫn chỉnh ảnh</p>
-      <p class="text-sm mb-2">Sao chép yêu cầu dưới đây, tải ảnh đã gửi rồi mở ChatGPT. Đính kèm ảnh, dán yêu cầu và gửi.</p>
-      <pre class="text-sm whitespace-pre-wrap p-3 rounded-lg bg-[#FAF9F5] dark:bg-[#181816] select-all">${safePrompt}</pre>
-      <div class="flex flex-wrap gap-3 items-center mt-3">
-        <button type="button" data-copy class="px-3 py-2 rounded-lg bg-claudeCoral text-white text-sm">Sao chép yêu cầu</button>
-        ${download}
-        <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" class="underline text-sm">Mở ChatGPT</a>
-        ${canSuggestCanva ? '<a href="https://www.canva.com/" target="_blank" rel="noopener noreferrer" class="underline text-sm">Mở Canva</a>' : ''}
+      <p class="font-semibold text-sm mb-3">Hướng dẫn chỉnh ảnh từng bước</p>
+      <ol class="text-sm space-y-2.5 list-none">
+        <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-[#DA7756]/15 text-[#DA7756] text-[11px] font-bold flex items-center justify-center">1</span><span>Mở website chính thức của ChatGPT: <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" class="underline font-medium">chatgpt.com</a></span></li>
+        <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-[#DA7756]/15 text-[#DA7756] text-[11px] font-bold flex items-center justify-center">2</span><span>Tải ảnh của bạn lên${download ? ` — ${download}` : ''}</span></li>
+        <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-[#DA7756]/15 text-[#DA7756] text-[11px] font-bold flex items-center justify-center">3</span><span>Bấm "Sao chép yêu cầu" bên dưới, dán vào thanh chat của ChatGPT rồi gửi.</span></li>
+      </ol>
+      <div class="flex flex-wrap gap-3 items-center mt-4">
+        <button type="button" data-copy class="px-3.5 py-2 rounded-lg bg-claudeCoral text-white text-sm font-medium">Sao chép yêu cầu</button>
       </div><p data-status class="text-xs mt-2" role="status"></p>
     </section>`);
     const card = document.getElementById(id);
     card?.querySelector('[data-copy]')?.addEventListener('click', async () => {
       const status = card.querySelector('[data-status]');
+      let ok = false;
       try {
         await navigator.clipboard.writeText(prompt);
-        status.textContent = 'Đã sao chép yêu cầu.';
+        ok = true;
       } catch (_) {
-        status.textContent = 'Chưa sao chép được. Bạn có thể chọn và sao chép phần văn bản bên trên.';
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = prompt;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ok = document.execCommand('copy');
+          ta.remove();
+        } catch (_) { ok = false; }
       }
+      status.textContent = ok
+        ? 'Đã sao chép yêu cầu. Bạn dán vào ChatGPT rồi gửi nhé.'
+        : 'Chưa sao chép được. Bạn thử lại sau nhé.';
     });
+    const stepsSummary = 'Hướng dẫn từng bước: 1) Mở chatgpt.com, 2) Tải ảnh lên, 3) Sao chép yêu cầu và dán vào ChatGPT.';
     this.state.conversationHistory.push({ role: 'user', text: userText || 'Tạo hướng dẫn chỉnh ảnh' });
-    this.state.conversationHistory.push({ role: 'model', text: intro + '\n\n' + prompt });
+    this.state.conversationHistory.push({ role: 'model', text: intro + '\n\n' + stepsSummary });
     this._persistCurrentSession();
   },
 
@@ -604,7 +659,8 @@ const AppController = {
     const followUpText = PersonaPrompt.buildFollowUpPrompt(callName, topic);
     if (!followUpText) return;
     // Dùng Vision System Prompt kèm RAG để soi sâu chi tiết ảnh
-    const systemPrompt = this._buildVisionSystemPromptWithRag(callName, null, followUpText);
+    const systemPrompt = this._buildVisionSystemPromptWithRag(callName, null, followUpText) +
+      (topic === 'regions' ? '\n' + ComparisonContext.regionInstruction() : '');
 
     // Hiển thị tin nhắn người dùng ngắn gọn
     const topicLabels = {
@@ -615,7 +671,8 @@ const AppController = {
       platform_fb: 'Tối ưu cho Facebook & Instagram',
       platform_tiktok: 'Tối ưu cho TikTok',
       redesign_prompt: 'Tạo cho mình cái Prompt vẽ lại ảnh mới luôn đi',
-      compare: 'So sánh ảnh nào tốt hơn'
+      compare: 'So sánh ảnh nào tốt hơn',
+      regions: 'Khoanh vùng các lỗi trên ảnh'
     };
     UIController.appendUserMessage(topicLabels[topic] || topic, []);
     UIController.showTypingIndicator();
@@ -634,6 +691,8 @@ const AppController = {
     }
 
     UIController.hideTypingIndicator();
+    apiResponse = this._applyChatRegions(apiResponse,
+      this.state.sessionImages.length > 1 ? this.state.sessionImages.length : 1);
     this.state.conversationHistory.push({ role: 'user', text: topicLabels[topic] || topic });
     this.state.conversationHistory.push({ role: 'model', text: apiResponse });
     this.state.conversationStage = 'deep_dive';
@@ -642,6 +701,7 @@ const AppController = {
     const lines = apiResponse.split('\n')
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
     await UIController.streamLines(lines, this.getNextActionsForTopic(topic));
+    if (topic === 'regions') this._renderRegionBoards();
 
     this._persistCurrentSession(topicLabels[topic] || topic);
   },
@@ -935,6 +995,7 @@ ${ComparisonContext.regionInstruction()}`;
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
 
     await UIController.streamLines(lines);
+    this._renderRegionBoards();
     this._persistCurrentSession();
   },
 
@@ -1153,7 +1214,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
   // Xử lý gửi tin nhắn người dùng
   async handleChatSubmit() {
-    if (UIController.isAiTyping) return;
+    if (UIController.isAiTyping || this.state.viewOnly) return;
 
     const chatInput = UIController.elements.chatInput;
     const text = chatInput.value.trim();
@@ -1197,6 +1258,30 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
       }
 
       this.updateSystemStatus();
+    }
+
+    // Nhận diện tên viết trần (vd: user chỉ trả lời "Tuấn" sau khi được hỏi tên)
+    // -> lưu tên, chào lại thân mật rồi kết thúc lượt (không gọi API)
+    if (!this.state.userName && !sentImages.length && text && window.PersonaPrompt?.detectBareName) {
+      const bareName = PersonaPrompt.detectBareName(text);
+      if (bareName) {
+        this.state.userName = bareName;
+        this.state.nameVariations = [bareName];
+        localStorage.setItem(AdvConfig.STORAGE_KEYS.USER_NAME, bareName);
+        localStorage.setItem(AdvConfig.STORAGE_KEYS.NAME_VARIATIONS, JSON.stringify([bareName]));
+        this.updateSystemStatus();
+
+        const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, bareName);
+        const greetBack = [
+          `Rất vui được gặp ${callName}!`,
+          "Bạn gửi ảnh cần thẩm định hoặc hỏi mình về thiết kế quảng cáo nhé."
+        ];
+        this.state.conversationHistory.push({ role: 'user', text });
+        this.state.conversationHistory.push({ role: 'model', text: greetBack.join('\n') });
+        await UIController.streamLines(greetBack);
+        this._persistCurrentSession();
+        return;
+      }
     }
 
     const apiKey = AdvConfig.getEffectiveApiKey();
@@ -1426,6 +1511,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         }
 
         await UIController.streamLines(lines, quickActions);
+        if (this._wantsRegionView(text)) this._renderRegionBoards();
         // Cập nhật giai đoạn sau khi hiển thị overview
         if (isLast) {
           this.state.conversationStage = 'image_overview';
@@ -1458,10 +1544,19 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     if (text) {
       UIController.showTypingIndicator();
 
+      // Khi người dùng yêu cầu khoanh vùng, bổ sung hướng dẫn REGION để mô hình
+      // trả kèm tọa độ vùng lỗi — hệ thống sẽ render khung đánh dấu trực quan.
+      const wantsRegions = this._wantsRegionView(text);
+      const chatSystemPrompt = wantsRegions
+        ? systemPrompt + '\n' + ComparisonContext.regionInstruction()
+        : systemPrompt;
+      const regionImageCount = (Array.isArray(this.state.sessionImages) && this.state.sessionImages.length > 1)
+        ? this.state.sessionImages.length : 1;
+
       let apiResponse = "";
       try {
         apiResponse = await this._callWithAdaptiveDelay(() => ApiService.chatNextTurn({
-          apiKey, text, systemPrompt,
+          apiKey, text, systemPrompt: chatSystemPrompt,
           conversationHistory: this.state.conversationHistory.slice(-16),
           activeImageData: ComparisonContext.imagesForChat(this.state.sessionImages, this.state.activeImageData)
         }));
@@ -1473,15 +1568,17 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
           UIController.showTypingIndicator();
           try {
             const r = await ApiService.chatNextTurn({
-              apiKey, text: savedText, systemPrompt,
+              apiKey, text: savedText, systemPrompt: chatSystemPrompt,
               conversationHistory: this.state.conversationHistory.slice(-16),
               activeImageData: ComparisonContext.imagesForChat(this.state.sessionImages, this.state.activeImageData)
             });
             UIController.hideTypingIndicator();
+            const rClean = this._applyChatRegions(r, regionImageCount);
             this.state.conversationHistory.push({ role: 'user', text: savedText });
-            this.state.conversationHistory.push({ role: 'model', text: r });
-            const rLines = r.split('\n').map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
+            this.state.conversationHistory.push({ role: 'model', text: rClean });
+            const rLines = rClean.split('\n').map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
             await UIController.streamLines(rLines);
+            if (wantsRegions) this._renderRegionBoards();
             this._persistCurrentSession(savedText);
           } catch (e2) {
             UIController.hideTypingIndicator();
@@ -1492,6 +1589,8 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
       }
 
       UIController.hideTypingIndicator();
+
+      apiResponse = this._applyChatRegions(apiResponse, regionImageCount);
 
       this.state.conversationHistory.push({ role: 'user', text });
       this.state.conversationHistory.push({ role: 'model', text: apiResponse });
@@ -1537,6 +1636,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
       }
 
       await UIController.streamLines(lines, nextActions);
+      if (wantsRegions) this._renderRegionBoards();
 
       // Cập nhật session vào Database sau mỗi lượt trao đổi
       try {
@@ -1560,23 +1660,31 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
   },
 
   // Quy luật đặt tên thông minh cho đoạn chat (Phong cách ChatGPT / Claude.ai)
+  // Tên được sinh từ NỘI DUNG hội thoại (chủ thể ảnh AI đã phân tích), không lấy
+  // tên file ảnh; mẫu câu hỏi ngẫu nhiên theo chủ đề giống cách ChatGPT đặt tên.
   generateSmartTitle(sessionData = {}) {
     const { activeImageData, conversationHistory, firstUserText, userIndustry } = sessionData;
 
-    // Quy luật 1: Nếu có ảnh -> Lấy tên ảnh làm sạch + ngành hàng
-    if (activeImageData && activeImageData.fileName) {
-      let name = activeImageData.fileName.replace(/\.[a-zA-Z0-9]+$/, '');
-      // Xóa phần đầu là số, dấu gạch dưới, dấu gạch ngang
-      name = name.replace(/^[0-9_\-\s]+/, '');
-      name = name.replace(/[\-_]+/g, ' ').trim();
-      // Kiểm tra tên còn ý nghĩa (không phải chuỗi hash hex thuần hoặc tên placeholder)
-      const isHexHash = /^[0-9a-f]{8,}$/i.test(name.replace(/\s/g, ''));
-      if (name.length >= 2 && !isHexHash && !/^(image|img|screenshot|unnamed|photo|picture)$/i.test(name)) {
-        name = name.charAt(0).toUpperCase() + name.slice(1);
-        const suffix = userIndustry ? ` [${userIndustry}]` : '';
-        const full = name + suffix;
-        return full.length > 28 ? full.substring(0, 28) + '...' : full;
-      }
+    // Quy luật 1 (ưu tiên): Chủ đề trích từ nội dung chat -> tên dạng "Đánh giá ảnh quảng cáo món X"
+    const subject = (this._extractChatSubject(conversationHistory, firstUserText, userIndustry) || '').toLowerCase();
+    if (subject) {
+      const templates = [
+        `Đánh giá ảnh quảng cáo ${subject}`,
+        `Thẩm định ảnh quảng cáo ${subject}`,
+        `Phân tích ảnh quảng cáo ${subject}`,
+        `Kiểm tra thiết kế ảnh quảng cáo ${subject}`,
+        `Tối ưu ảnh quảng cáo ${subject}`,
+        `Nhận xét ảnh quảng cáo ${subject}`
+      ];
+      // Chọn mẫu ổn định theo chủ đề để tên không đổi mỗi lần lưu phiên
+      const idx = [...subject].reduce((a, c) => a + c.charCodeAt(0), 0) % templates.length;
+      return templates[idx];
+    }
+
+    // Quy luật 1b: Tin nhắn đầu chỉ là tên riêng -> "Làm quen {Tên}-san"
+    if (firstUserText && window.PersonaPrompt?.detectBareName) {
+      const bare = PersonaPrompt.detectBareName(firstUserText);
+      if (bare) return `Làm quen ${PersonaPrompt.getDynamicCallName([bare], bare)}`;
     }
 
     // Quy luật 2: Nếu có câu hỏi text của người dùng -> Trích xuất ý chính súc tích
@@ -1592,22 +1700,110 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
       }
     }
 
-    // Quy luật 3: Nếu có ảnh nhưng tên ảnh là hash → dùng ngành hàng
+    // Quy luật 3: Nếu có ảnh nhưng chưa có nội dung -> dùng ngành hàng
     if (activeImageData && userIndustry) {
       const now = new Date();
       return `Ảnh ${userIndustry} ${now.getDate()}/${now.getMonth() + 1}`;
     }
 
-    // Quy luật 4: Fallback theo ngành hàng hoặc thời gian
+    // Quy luật 4: Fallback theo ngành hàng hoặc tên chung
     if (userIndustry) {
       return `Chiến dịch ${userIndustry}`;
     }
-    const now = new Date();
-    return `Đoạn chat ${now.getDate()}/${now.getMonth() + 1} lúc ${now.getHours()}h${String(now.getMinutes()).padStart(2, '0')}`;
+    return 'Phân tích hình ảnh quảng cáo';
+  },
+
+  // Trích xuất chủ thể (tên sản phẩm/món/đối tượng trong ảnh) từ nội dung chat
+  // để đặt tên đoạn chat — ưu tiên tên riêng trong ngoặc kép, sau đó danh từ
+  // sản phẩm, cuối cùng fallback theo ngành hàng.
+  _extractChatSubject(conversationHistory, firstUserText, userIndustry) {
+    const texts = [];
+    if (firstUserText) texts.push(firstUserText);
+    (conversationHistory || []).forEach(m => {
+      if (m && m.role === 'model' && m.text) texts.push(m.text);
+    });
+    const corpus = texts.join('\n');
+    if (!corpus.trim()) return this._industrySubject(userIndustry);
+
+    // Chủ thể hợp lệ không được là cụm mô tả/kỹ thuật (bố cục, màu, chữ...)
+    const isDescriptor = (cand) => /bố cục|thiết kế|hình ảnh|quảng cáo|tương phản|mật độ|chuyển đổi|nhận xét|đánh giá|gợi ý|khoảng cách|cỡ chữ|màu nền|điểm số|thị giác|kích thước|tỷ lệ|font|khoảng thở|điểm mạnh|điểm yếu|hạt sạn/i.test(cand || '');
+    const accept = (cand) => (cand && !isDescriptor(cand)) ? cand : '';
+
+    // Từ chỉ loại sản phẩm — đưa vào tên chat để rõ nghĩa ("món gỏi cá", "kem chống nắng")
+    const CLASSIFIERS = '(món|sản phẩm|thực phẩm|đồ uống|mỹ phẩm|trang sức|son môi|kem|váy|đầm|giày|laptop|điện thoại|phụ kiện|son)';
+    const CLS_START = /^(?:món|sản phẩm|thực phẩm|đồ uống|mỹ phẩm|trang sức|son môi|kem|váy|đầm|giày|laptop|điện thoại|phụ kiện|son)\s+/iu;
+
+    // 1) Tên riêng trong ngoặc kép — ưu tiên kèm từ chỉ loại phía trước ("món "Gỏi Cá..."")
+    let m = corpus.match(new RegExp(`(^|[^\\p{L}])${CLASSIFIERS}\\s*(?:quảng cáo\\s+|của\\s+|cho\\s+)?["“]([^"”\\n]{3,50})["”]`, 'iu'));
+    if (m) {
+      const cand = accept(this._trimSubject(m[3]));
+      if (cand) return `${m[2]} ${cand}`.toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+    m = corpus.match(/["“]([^"”\n]{3,50})["”]/);
+    if (m) {
+      const cand = accept(this._trimSubject(m[1]));
+      if (cand) return cand.toLowerCase();
+    }
+
+    // 2) Danh từ sản phẩm sau các từ chỉ loại — duyệt mọi vị trí, chọn cụm gọn nhất
+    //    (vd: "mỹ phẩm này có kem chống nắng" -> "kem chống nắng" chứ không phải "mỹ phẩm kem chống nắng")
+    const clsRe = new RegExp(`(^|[^\\p{L}])${CLASSIFIERS}\\s+(?:quảng cáo\\s+|của\\s+|cho\\s+|hiệu\\s+)?([\\p{L}][\\p{L}0-9&\\s]{1,45})`, 'giu');
+    let best = null;
+    for (const mm of corpus.matchAll(clsRe)) {
+      const cand = accept(this._trimSubject(mm[3]));
+      if (!cand) continue;
+      // Nếu cụm sau đã tự mang từ chỉ loại (vd: "kem chống nắng") thì dùng chính nó
+      const full = (CLS_START.test(cand) ? cand : `${mm[2]} ${cand}`)
+        .toLowerCase().replace(/\s+/g, ' ').trim();
+      if (!best || full.length < best.length) best = full;
+    }
+    if (best) return best;
+
+    // 3) Cụm danh từ viết hoa đứng sau "ảnh/mẫu/hình" (bỏ qua từ đệm phía trước)
+    m = corpus.match(/(?:ảnh|hình|mẫu)\s+(?:(?:này|đó|kia|ấy|quảng cáo|của|cho|được|có|là|với|về|trong|trên|đang|sẽ|đã)\s+)*([A-ZÀ-ỸĐ][\p{L}]+(?:\s+[A-ZÀ-ỸĐa-zà-ỹ][\p{L}]*){0,3})/u);
+    if (m) {
+      const cand = accept(this._trimSubject(m[1]));
+      if (cand) return cand.toLowerCase();
+    }
+
+    return this._industrySubject(userIndustry);
+  },
+
+  // Map ngành hàng -> danh từ chủ thể ngắn gọn dùng cho tên chat
+  _industrySubject(userIndustry) {
+    const map = {
+      'F&B / Ẩm thực': 'món ăn',
+      'Thời trang': 'thời trang',
+      'Mỹ phẩm & Làm đẹp': 'mỹ phẩm',
+      'Công nghệ': 'công nghệ',
+      'Bất động sản': 'bất động sản'
+    };
+    return map[userIndustry] || '';
+  },
+
+  // Làm sạch cụm chủ thể: bỏ dấu câu, cắt tối đa 5 từ, loại từ đệm cuối câu
+  _trimSubject(raw) {
+    const STOP = /^(?:và|của|cho|với|trên|trong|theo|như|một|các|những|rất|khá|hơi|được|bị|cần|nên|sẽ|đã|đang|thì|mà|vẫn|còn|cũng|đều|vừa|mới|chính|này|đó|kia|ấy|nào|gì|ai|bao|sao|vậy|rồi|nữa|luôn|ngay|cực|siêu|quá|lắm|từ|đến|về|ra|vào|lên|xuống|qua|lại|đi|làm|thấy|nhìn|biết|có|là|ở|hay|hoặc|nhưng|vì|nên|màu|chữ|nền|giá|size|khuyến|mãi|ưu|đãi|freeship|ship|hot|đẹp|xinh|ngon|tươi|mát|lạnh|nóng|chất|lượng|texture|mỏng|nhẹ|đậm|đặc|bảo|quản|chế|biến)$/iu;
+    let s = String(raw || '')
+      .replace(/[.,!?;:"'“”‘’()\[\]{}<>]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    let words = s.split(' ').filter(Boolean).slice(0, 6);
+    // Bỏ từ đệm ở đầu (vd: "này có bố cục...")
+    while (words.length && STOP.test(words[0])) words.shift();
+    // Cắt cụm tại từ đệm đầu tiên bên trong (danh từ sản phẩm thường liền mạch)
+    const cutIdx = words.findIndex(w => STOP.test(w));
+    if (cutIdx > 0) words = words.slice(0, cutIdx);
+    while (words.length && STOP.test(words[words.length - 1])) words.pop();
+    words = words.slice(0, 5);
+    s = words.join(' ').trim();
+    if (s.length > 30) s = s.slice(0, 30).trim();
+    return s.length >= 2 ? s : '';
   },
 
   // Bắt đầu một phiên trò chuyện mới (New Chat - phong cách Claude.ai / ChatGPT)
   startNewChat(updateUrl = true) {
+    UIController.cancelActiveStream?.();
     this.state.currentSessionId = 'sess-' + Date.now();
     this.state.conversationHistory = [];
     this.state.activeImageData = null;
@@ -1653,6 +1849,8 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
             "Bạn gửi ảnh cần thẩm định hoặc hỏi mình về thiết kế quảng cáo nhé."
           ];
       UIController.streamLines(welcomeLines);
+      // Lưu lời chào vào lịch sử để phiên chat luôn đầy đủ từ đầu
+      this.state.conversationHistory.push({ role: 'model', text: welcomeLines.join('\n') });
       this.updateSystemStatus();
     } else {
       this.state.conversationStage = 'idle';
@@ -1663,6 +1861,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
   // Khôi phục một phiên trò chuyện cũ từ Database (IndexedDB) để chat tiếp
   async restoreSession(session) {
     if (!session) return;
+    UIController.cancelActiveStream?.();
 
     this.state.currentSessionId = session.id;
     this.state.activeImageData = session.activeImageData || null;
@@ -1670,7 +1869,17 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     this.state.conversationHistory = session.conversationHistory || [];
     this.state.conversationStage = session.stage || 'image_overview';
 
-    // Xóa sạch khung chat
+    // Xóa sạch khung chat + skeleton loading kiểu ChatGPT trong lúc khôi phục
+    UIController.elements.chatContainer.innerHTML = `
+      <div class="flex gap-3.5 items-start animate-pulse">
+        <div class="mt-1 w-8 h-8 rounded-full bg-[#E5E2D9] dark:bg-[#2C2B27] shrink-0"></div>
+        <div class="flex-1 space-y-2.5 pt-1">
+          <div class="h-3.5 w-2/5 rounded-full bg-[#E5E2D9] dark:bg-[#2C2B27]"></div>
+          <div class="h-3.5 w-4/5 rounded-full bg-[#E5E2D9] dark:bg-[#2C2B27]"></div>
+          <div class="h-3.5 w-3/5 rounded-full bg-[#E5E2D9] dark:bg-[#2C2B27]"></div>
+        </div>
+      </div>`;
+    await UIController.delay(420);
     UIController.elements.chatContainer.innerHTML = '';
 
     // Khôi phục thẻ điểm Rubric 6 tiêu chí nếu phiên đã từng chấm điểm

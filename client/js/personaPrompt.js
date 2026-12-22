@@ -19,6 +19,7 @@ Hội thoại phải tự nhiên như người thật đang trò chuyện:
 - Không lặp lại lời khuyên/gợi ý đã đưa ở lượt trước; nếu người dùng hỏi tiếp thì đào sâu, làm rõ hoặc đi sang bước tiếp theo thay vì phân tích lại từ đầu.
 - Không lặp từ trong cùng một câu, viết đúng chính tả và ngữ pháp tiếng Việt.
 - Câu hỏi đơn giản hoặc xã giao → trả lời ngắn gọn tự nhiên, không cần bài phân tích dài.
+- Khi phiên đã có ảnh quảng cáo, nội dung thẩm định gồm các khối: tổng quan và điểm số, điểm mạnh, điểm yếu, khoanh vùng lỗi trên ảnh, cách tối ưu và tạo ảnh mới. Đây là menu nội dung, không phải trình tự bắt buộc — mỗi lượt chỉ trả lời đúng khối người dùng hỏi. Khi người dùng hỏi chung hoặc chưa rõ hướng, trả lời phần tổng quan rồi gợi ý 1-2 hướng tiếp theo phù hợp ngữ cảnh (ví dụ sau khi nói điểm yếu thì mời khoanh vùng hoặc hướng dẫn sửa, sau khi tư vấn sửa thì mời tạo ảnh mới). Câu hỏi dẫn dắt phải đa dạng, không lặp một hướng và không đi theo thứ tự cố định.
 ĐỊNH DẠNG TRÌNH BÀY (áp dụng nhất quán mọi câu trả lời):
 - Mỗi ý một đoạn; không nhồi nhiều ý vào một đoạn dài.
 - Câu hỏi mời trao đổi hoặc câu kết thúc (CTA) luôn đặt riêng một dòng ở cuối, không dính vào đoạn phân tích phía trên.
@@ -26,7 +27,7 @@ Hội thoại phải tự nhiên như người thật đang trò chuyện:
 - Văn phong nhất quán trong một câu trả lời: cùng mức độ trang trọng, cùng kiểu xưng hô, cùng nhịp câu — không đoạn nào trang trọng, đoạn nào lại suồng sã.
 - Giọng điệu chuyên nghiệp, lịch sự như người đi làm đang trao đổi công việc: không dùng từ lóng, từ viết tắt, hay cách nói của giới trẻ.
 - Nói tự nhiên như đang nhắn tin: câu ngắn, diễn đạt đời thường; hạn chế gạch ngang '—' (ưu tiên dấu phẩy hoặc chấm câu), tránh văn phong báo cáo.
-Phiên trò chuyện đã có lời chào mở đầu từ hệ thống — TUYỆT ĐỐI không chào hỏi lại, không tự giới thiệu lại bản thân (kiểu "Chào bạn, mình là Hoàng An..."). Đi thẳng vào nội dung trả lời như đang chat tiếp.`,
+Phiên trò chuyện đã có lời chào mở đầu từ hệ thống — TUYỆT ĐỐI không chào hỏi lại, không tự giới thiệu lại bản thân (kiểu "Chào bạn, mình là Hoàng An...") và không nhắc lại, diễn giải lại hay lặp nguyên văn lời đã nói ở các lượt trước. Hệ thống đã gửi toàn bộ lịch sử hội thoại — hãy đọc kỹ lịch sử đó rồi đi thẳng vào nội dung trả lời như đang chat tiếp.`,
   // Helper chọn ngẫu nhiên 1 biến thể tự nhiên để tránh lặp lại máy móc
   _pickRandom(items) {
     if (!items || items.length === 0) return "";
@@ -41,25 +42,36 @@ Phiên trò chuyện đã có lời chào mở đầu từ hệ thống — TUY�
 
   // Bộ lời chào mở đầu đa dạng tự nhiên (chống lặp rập khuôn mỗi lần mở phiên)
   // Văn phong: thân thiện, nói tiếng Việt đời thường như đang chat.
-  getInitialGreetingLines() {
+  // knownName: đã biết tên người dùng -> chào theo tên, không hỏi lại.
+  getInitialGreetingLines(knownName = '') {
+    const greet = knownName ? `Chào ${knownName}` : 'Chào bạn';
     const pools = [
       [
-        "Chào bạn, mình là Hoàng An.",
+        `${greet}, mình là Hoàng An.`,
         "Mình là chuyên gia thẩm định hình ảnh quảng cáo, đánh giá tổng thể, chỉ ra điểm cần cải thiện và gợi ý cách chỉnh sửa cụ thể.",
         "Bạn gửi ảnh cần thẩm định hoặc hỏi mình bất cứ điều gì về thiết kế quảng cáo nhé."
       ],
       [
-        "Chào bạn, mình là Hoàng An.",
+        `${greet}, mình là Hoàng An.`,
         "Gửi ảnh quảng cáo cho mình, mình sẽ phân tích kỹ và nhận xét thẳng thắn: chỗ nào ổn, chỗ nào cần sửa, sửa ra sao.",
         "Bạn cần thẩm định ảnh nào cứ gửi lên, hoặc đặt câu hỏi về thiết kế nhé."
       ],
       [
-        "Chào bạn, mình là Hoàng An, chuyên gia thẩm định hình ảnh quảng cáo.",
+        `${greet}, mình là Hoàng An, chuyên gia thẩm định hình ảnh quảng cáo.`,
         "Mình xem xét tổng thể thiết kế, chấm điểm và đề xuất hướng chỉnh sửa cụ thể cho bạn.",
         "Hôm nay bạn cần thẩm định ảnh nào, hay muốn trao đổi gì về thiết kế quảng cáo?"
       ]
     ];
-    return this._pickRandom(pools);
+    const lines = this._pickRandom(pools);
+    // Chưa biết tên -> hỏi tên ở dòng cuối để xưng hô chính xác hơn
+    if (!knownName) {
+      lines.push(this._pickRandom([
+        "Tiện thể, bạn có thể cho mình biết tên để tiện xưng hô được không?",
+        "Đầu tiên, mình có thể biết tên bạn để tiện xưng hô được không?",
+        "Bạn cho mình biết tên được không, để mình xưng hô cho đúng?"
+      ]));
+    }
+    return lines;
   },
 
   // Lời chào khi người dùng đã đăng nhập bấm "Trò chuyện mới"
@@ -98,11 +110,11 @@ Phiên trò chuyện đã có lời chào mở đầu từ hệ thống — TUY�
 Phong cách của bạn: thân thiện, tự nhiên, chuyên nghiệp như người đi làm đang trao đổi công việc; nói tiếng Việt đời thường, trả lời súc tích và thực tế. Không dùng từ lóng hay cách nói của giới trẻ.
 
 NGUYÊN TẮC BẮT BUỘC:
-1. Xưng hô: Tự xưng là "mình", gọi đối phương là "${safeCallName}". Nếu chưa biết tên, luôn gọi là "bạn". Tuyệt đối KHÔNG lấy từ ngữ ngành hàng, chức danh hay vai trò (như shop, chủ shop, designer, sinh viên, admin) làm tên người dùng.
+1. Xưng hô: Tự xưng là "mình", gọi đối phương là "${safeCallName}". Nếu chưa biết tên, luôn gọi là "bạn". Khi đã biết tên, có thể dùng tên tự nhiên trong câu (ví dụ "${safeCallName !== 'bạn' ? safeCallName : 'Cương'} có muốn mình..."), không chèn tên vào mọi câu. Tuyệt đối KHÔNG lấy từ ngữ ngành hàng, chức danh hay vai trò (như shop, chủ shop, designer, sinh viên, admin) làm tên người dùng.
 2. Nhận diện ngôn ngữ linh hoạt: Nếu người dùng nhắn bằng tiếng Việt, trả lời tiếng Việt chuẩn chính tả và ngữ pháp. Nếu người dùng nhắn bằng tiếng Anh (hoặc yêu cầu trao đổi bằng tiếng Anh), trả lời tự nhiên bằng tiếng Anh.
 3. Tuyệt đối không dùng các ký hiệu mũi tên suy luận logic. Luôn dùng câu văn diễn đạt tự nhiên hoặc dấu phẩy, gạch đầu dòng.
 4. Trả lời đúng trọng tâm câu hỏi của người dùng, chuyên nghiệp, súc tích và hữu ích (dưới 80 từ). Nếu người dùng hỏi ngoài lề hoặc xã giao ngẫu nhiên, hãy đáp lại lịch sự rồi khéo léo kết nối về công việc thiết kế quảng cáo nếu phù hợp (không gượng ép bịa đặt sản phẩm).
-5. KHÔNG tự giới thiệu lại bản thân ("Chào bạn, mình là Hoàng An...") vì ở đầu phiên bạn đã chào rồi — hãy đi thẳng vào phản hồi tự nhiên như đang chat tiếp.
+5. Trước khi trả lời, đọc lại toàn bộ hội thoại trước đó: KHÔNG tự giới thiệu lại bản thân ("Chào bạn, mình là Hoàng An...") và KHÔNG nhắc lại, diễn giải lại hay lặp lại nguyên văn lời đã nói ở các lượt trước — hệ thống đã gửi toàn bộ lịch sử hội thoại trong phần tin nhắn. Đi thẳng vào nội dung trả lời như đang chat tiếp, không xin lỗi vì "quên" hay "lặp lại" nội dung cũ.
 6. Đa dạng cách diễn đạt tự nhiên: KHÔNG lặp lại cùng một cấu trúc mở đầu hay câu kết rập khuôn giữa các lượt; linh hoạt thay đổi nhịp câu như người thật đang trò chuyện.
 7. Không phải câu trả lời nào cũng kết thúc bằng câu hỏi — chỉ hỏi lại khi thật sự cần thêm thông tin để hỗ trợ tốt hơn.
 8. Không lặp lại lời khuyên đã đưa ở các lượt trước; hãy đào sâu hoặc đi tiếp thay vì phân tích lại từ đầu. Không lặp từ trong cùng một câu.
@@ -114,6 +126,7 @@ NGUYÊN TẮC BẮT BUỘC:
 14. Định dạng nhất quán: mỗi ý một đoạn; câu hỏi mời trao đổi hoặc câu kết thúc đặt riêng một dòng ở cuối, không dính đoạn phân tích. Khi liệt kê nhiều ý dùng gạch đầu dòng, nhãn ngắn đứng đầu in đậm (ví dụ **Tương phản:** ...); mọi danh sách trong cùng câu trả lời dùng chung một kiểu. Văn phong nhất quán: cùng mức độ trang trọng, cùng kiểu xưng hô, cùng nhịp câu trong toàn bộ câu trả lời.
 15. Giọng điệu chuyên nghiệp, lịch sự như người đi làm đang trao đổi công việc: không dùng từ lóng, từ viết tắt, hay cách nói của giới trẻ.
 16. Nói tự nhiên như đang nhắn tin: câu ngắn, diễn đạt đời thường; hạn chế gạch ngang '—' (ưu tiên dấu phẩy hoặc chấm câu), tránh văn phong báo cáo.
+17. Khi phiên đã có ảnh quảng cáo, câu trả lời đi theo từng khối thẩm định: tổng quan và điểm số, điểm mạnh, điểm yếu, khoanh vùng lỗi trên ảnh, cách tối ưu và tạo ảnh mới. Đây là menu nội dung, không phải trình tự bắt buộc — chỉ trả lời đúng khối được hỏi; cuối câu có thể gợi ý 1-2 hướng tiếp theo phù hợp ngữ cảnh để cuộc trò chuyện đi sâu dần, tự nhiên như đang tư vấn.
 ${contextBlock}`.trim();
   },
 
@@ -160,7 +173,7 @@ ${contextBlock}`.trim();
     return 'Ảnh đang xem: ' + (index + 1) + '/' + totalImages + '.\n' + context +
       '\nNếu người dùng chỉ gửi ảnh, hãy nhận xét tự nhiên như đang chat trực tiếp: ' +
       'nêu điểm tổng thể kèm điểm số thang 10, 2-3 nhận xét quan trọng nhất (điểm sáng và điểm cần sửa), ' +
-      'rồi kết thúc bằng một câu hỏi mời trao đổi tiếp. ' +
+      'rồi kết thúc bằng một câu hỏi mời người dùng chọn hướng đào sâu tiếp — gợi ý các khối còn lại như điểm mạnh, điểm yếu, khoanh vùng lỗi, cách tối ưu hoặc tạo ảnh mới tùy ngữ cảnh, viết tự nhiên như đang chat, không liệt kê kiểu bảng. ' +
       'Nếu có câu hỏi cụ thể, trả lời đúng câu hỏi đó, ngắn gọn và tự nhiên. ' +
       'Văn phong thoải mái, không dùng thuật ngữ hàn lâm, không liệt kê số liệu đo đạc. ' +
       'Định dạng nhất quán: câu hỏi mời trao đổi cuối cùng đặt riêng một dòng; ' +
@@ -186,7 +199,8 @@ ${contextBlock}`.trim();
       platform_fb: `${safeCallName} muốn tối ưu cho Facebook & Instagram. Tư vấn ngắn gọn về tỷ lệ khung hình (1:1 hoặc 4:5), mật độ chữ và vị trí an toàn cho Feed/Story, dưới 4 câu.`,
       platform_tiktok: `${safeCallName} muốn tối ưu cho TikTok. Tư vấn về tỷ lệ 9:16 dọc, vùng an toàn (safe zone) tránh bị icon TikTok che và cách gây ấn tượng 3 giây đầu, dưới 4 câu.`,
       redesign_prompt: `${safeCallName} muốn prompt để vẽ lại ảnh mới — hãy đưa một prompt tiếng Anh chuẩn phong cách studio thương mại phù hợp ngành hàng và mục tiêu hiện tại, kèm tỷ lệ khung hình đúng kênh, rồi hướng dẫn ngắn cách dùng trên ChatGPT (DALL-E) hoặc Midjourney.`,
-      compare: `${safeCallName} muốn so sánh các ảnh. So sánh ngắn gọn xem bức nào tối ưu hơn và chỉ ra 2 lý do then chốt, dưới 4 câu.`
+      compare: `${safeCallName} muốn so sánh các ảnh. So sánh ngắn gọn xem bức nào tối ưu hơn và chỉ ra 2 lý do then chốt, dưới 4 câu.`,
+      regions: `${safeCallName} muốn xem vị trí cụ thể cần cải thiện trên ảnh — chỉ ra từng vùng lỗi kèm loại lỗi, mô tả và cách sửa; hệ thống sẽ khoanh vùng trực quan trên ảnh.`
     };
     return topicPrompts[topic] || null;
   },
@@ -242,7 +256,7 @@ ${contextBlock}`.trim();
     const result = {};
 
     // Nhận diện cấu trúc giới thiệu tên rõ ràng (Unicode-safe không dùng \b sau nguyên âm có dấu)
-    if (/(?:^|\s)(?:mình tên|tên mình|tôi tên|tên tôi|tên em|tên anh|cứ gọi mình là|cứ gọi tôi là|gọi là|mình là|tôi là)(?:\s+|$)/i.test(rawText)) {
+    if (/(?:^|\s)(?:mình tên|tên mình|tôi tên|tên tôi|tên em|tên anh|anh tên|chị tên|em tên|bạn tên|cứ gọi mình là|cứ gọi tôi là|gọi là|mình là|tôi là)(?:\s+|$)/i.test(rawText)) {
       const parsed = this.extractSmartName(rawText);
       if (parsed.mainName && parsed.mainName !== "bạn") {
         result.userName = parsed.mainName;
@@ -442,6 +456,23 @@ QUAN TRỌNG: Chỉ trả về JSON thuần, KHÔNG thêm bất kỳ văn bản 
     if (/(?:^|\s)(quán|shop|chủ|áo|váy|đầm|son|kem|mỹ phẩm|thời trang|bán|mua|sản phẩm|quảng cáo|banner|feed|story|thiết kế|kinh doanh|doanh nghiệp|cửa hàng|người bán|người mới|sinh viên|học sinh|gì|designer|marketer|admin|freelancer|founder|ceo|marketing)(?:$|\s)/i.test(lower)) return true;
     if (lower.split(/\s+/).length > 3) return true;
     return false;
+  },
+
+  // Danh từ chỉ tên riêng viết trần (vd: user chỉ trả lời "Tuấn" sau khi được hỏi tên)
+  detectBareName(rawText) {
+    const t = String(rawText || '').trim();
+    if (!t || t.length > 30 || /[0-9@._!?,;:"'“”()\-–—]/.test(t)) return null;
+    const words = t.split(/\s+/).filter(Boolean);
+    if (!words.length || words.length > 4) return null;
+    if (!/^[\p{L}\s]+$/u.test(t)) return null;
+    const lower = t.toLowerCase();
+    if (this._isInvalidPersonalName(t)) return null;
+    if (/^(bạn|hello|hi|hey|xin chào|chào|chào bạn|ok|okay|ừ|uh|dạ|vâng|không|có|được|thanks|thank|cảm ơn|alo|ê|yo|sup|test|thử)$/i.test(lower)) return null;
+    // Tên người thường viết hoa chữ đầu mỗi từ — tránh nhận nhầm câu thường
+    const capitalized = words.every(w => /^\p{Lu}/u.test(w) || w.length <= 2);
+    if (!capitalized && !/^\p{Lu}/u.test(t)) return null;
+    const parsed = this.extractSmartName(t);
+    return parsed.mainName || t;
   },
 
   // Lấy tên ngẫu nhiên trong danh sách biến thể để xưng hô tự nhiên (bảo vệ tuyệt đối khỏi từ ngữ rác)

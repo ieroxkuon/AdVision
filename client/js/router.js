@@ -9,6 +9,17 @@ const AppRouter = (() => {
   function getCurrentRoute() {
     const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
     const chatMatch = pathname.match(/^\/c\/([^/]+)$/);
+    const shareMatch = pathname.match(/^\/share(?:\/([^/]+))?$/);
+
+    if (shareMatch) {
+      // Link mới: /share#s=<payload> (shareId null); link cũ: /share/<id>
+      if (!shareMatch[1]) return { name: 'share', shareId: null };
+      try {
+        return { name: 'share', shareId: decodeURIComponent(shareMatch[1]) };
+      } catch (error) {
+        return { name: 'notFound' };
+      }
+    }
 
     if (chatMatch) {
       try {

@@ -23,6 +23,78 @@ const StorageService = (() => {
 
   let _dbPromise = null;
 
+  // ---------------------------------------------------------------------------
+  // REMOTE BACKEND — Supabase (PostgREST). IndexedDB chỉ làm cache/fallback offline.
+  // Publishable key an toàn cho client; secret key không bao giờ dùng ở đây.
+  // ---------------------------------------------------------------------------
+  const _remoteEnabled = () => !!(window.AdvConfig && AdvConfig.SUPABASE_URL && AdvConfig.SUPABASE_KEY);
+  const _remoteUrl = (qs = '') => `${AdvConfig.SUPABASE_URL}/rest/v1/${AdvConfig.SUPABASE_TABLE}${qs}`;
+  const _remoteHeaders = (extra = {}) => ({
+    'apikey': AdvConfig.SUPABASE_KEY,
+    'Authorization': `Bearer ${AdvConfig.SUPABASE_KEY}`,
+    'Content-Type': 'application/json',
+    ...extra
+  });
+
+  async function _remoteUpsert(record) {
+    const row = {
+      id: record.id,
+      user_id: record.userId,
+      title: record.title,
+      pinned: !!record.pinned,
+      updated_at: record.updatedAt || Date.now(),
+      payload: record
+    };
+    const res = await fetch(_remoteUrl(), {
+      method: 'POST',
+      headers: _remoteHeaders({ 'Prefer': 'resolution=merge-duplicates' }),
+      body: JSON.stringify(row)
+    });
+    if (!res.ok) throw new Error('remote upsert HTTP ' + res.status);
+  }
+
+  async function _remoteList(userId) {
+    const qs = `?user_id=eq.${encodeURIComponent(userId)}&select=payload&order=updated_at.desc`;
+    const res = await fetch(_remoteUrl(qs), { headers: _remoteHeaders() });
+    if (!res.ok) throw new Error('remote list HTTP ' + res.status);
+    const rows = await res.json();
+    return (rows || []).map(r => r.payload).filter(Boolean);
+  }
+
+  async function _remoteGetById(id) {
+    const qs = `?id=eq.${encodeURIComponent(id)}&select=payload&limit=1`;
+    const res = await fetch(_remoteUrl(qs), { headers: _remoteHeaders() });
+    if (!res.ok) throw new Error('remote get HTTP ' + res.status);
+    const rows = await res.json();
+    return rows && rows[0] ? rows[0].payload : null;
+  }
+
+  async function _remoteDelete(id) {
+    const res = await fetch(_remoteUrl(`?id=eq.${encodeURIComponent(id)}`), {
+      method: 'DELETE',
+      headers: _remoteHeaders()
+    });
+    if (!res.ok) throw new Error('remote delete HTTP ' + res.status);
+  }
+
+  // ID chủ sở hữu phiên: tài khoản đăng nhập -> user.id; guest -> ID riêng per trình duyệt
+  function getOwnerId() {
+    const u = getCurrentUser();
+    if (u && u.id) return String(u.id);
+    try {
+      let gid = localStorage.getItem('ADVISION_GUEST_ID');
+      if (!gid) {
+        gid = 'guest-' + (window.crypto?.randomUUID
+          ? crypto.randomUUID()
+          : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
+        localStorage.setItem('ADVISION_GUEST_ID', gid);
+      }
+      return gid;
+    } catch (e) {
+      return 'guest';
+    }
+  }
+
   // Khởi tạo và kết nối IndexedDB
   function getDb() {
     if (_dbPromise) return _dbPromise;
@@ -79,6 +151,7 @@ const StorageService = (() => {
         sessionImages: Array.isArray(session.sessionImages) ? session.sessionImages : [],
         conversationHistory: trimmedHistory,
         stage: session.stage || 'image_overview',
+        pinned: !!session.pinned,
         updatedAt: Date.now(),
         dateString: new Date().toLocaleDateString('vi-VN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
       };
@@ -90,6 +163,15 @@ const StorageService = (() => {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
+
+      // Đồng bộ lên cloud (IndexedDB chỉ là cache — remote lỗi thì bỏ qua, không chặn lưu)
+      if (_remoteEnabled()) {
+        try {
+          await _remoteUpsert(record);
+        } catch (e) {
+          console.warn('[StorageService] remote upsert lỗi, giữ bản local:', e.message);
+        }
+      }
 
       // Tự động dọn dẹp các phiên cũ nếu vượt quá MAX_SESSIONS (10 phiên)
       await cleanupOldSessions(record.userId);
@@ -110,6 +192,17 @@ const StorageService = (() => {
     try {
       if (!userId) return [];
 
+      // Ưu tiên cloud; lỗi mạng -> fallback IndexedDB cache
+      if (_remoteEnabled()) {
+        try {
+          const remote = await _remoteList(userId);
+          remote.sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || (b.updatedAt || 0) - (a.updatedAt || 0));
+          return limit && limit > 0 ? remote.slice(0, limit) : remote;
+        } catch (e) {
+          console.warn('[StorageService] remote list lỗi, dùng cache local:', e.message);
+        }
+      }
+
       const db = await getDb();
       return new Promise((resolve) => {
         const tx = db.transaction(STORE_SESSIONS, 'readonly');
@@ -123,8 +216,8 @@ const StorageService = (() => {
           if (userId && userId !== 'all') {
             list = list.filter(item => item.userId === userId);
           }
-          // Sắp xếp mới nhất lên trước
-          list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+          // Sắp xếp: phiên ghim lên đầu, còn lại mới nhất lên trước
+          list.sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || (b.updatedAt || 0) - (a.updatedAt || 0));
           if (limit && limit > 0) {
             resolve(list.slice(0, limit));
           } else {
@@ -144,6 +237,14 @@ const StorageService = (() => {
    */
   async function getSessionById(id) {
     try {
+      if (_remoteEnabled()) {
+        try {
+          const remote = await _remoteGetById(id);
+          if (remote) return remote;
+        } catch (e) {
+          console.warn('[StorageService] remote get lỗi, dùng cache local:', e.message);
+        }
+      }
       const db = await getDb();
       return new Promise((resolve) => {
         const tx = db.transaction(STORE_SESSIONS, 'readonly');
@@ -162,6 +263,11 @@ const StorageService = (() => {
    */
   async function deleteSession(id) {
     try {
+      if (_remoteEnabled()) {
+        try { await _remoteDelete(id); } catch (e) {
+          console.warn('[StorageService] remote delete lỗi:', e.message);
+        }
+      }
       const db = await getDb();
       return new Promise((resolve) => {
         const tx = db.transaction(STORE_SESSIONS, 'readwrite');
@@ -179,17 +285,15 @@ const StorageService = (() => {
    */
   async function cleanupOldSessions(userId) {
     try {
+      // Giữ phiên ghim + mới nhất; xóa qua deleteSession để dọn cả cloud lẫn local
       const allSessions = await getSessions(userId, 0); // Lấy toàn bộ không giới hạn
       if (allSessions.length > MAX_SESSIONS) {
-        const toDelete = allSessions.slice(MAX_SESSIONS);
-        const db = await getDb();
-        await new Promise((resolve) => {
-          const tx = db.transaction(STORE_SESSIONS, 'readwrite');
-          const store = tx.objectStore(STORE_SESSIONS);
-          toDelete.forEach(s => store.delete(s.id));
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        });
+        const sorted = [...allSessions].sort((a, b) =>
+          ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || (b.updatedAt || 0) - (a.updatedAt || 0));
+        const toDelete = sorted.slice(MAX_SESSIONS);
+        for (const s of toDelete) {
+          await deleteSession(s.id);
+        }
       }
     } catch (e) {}
   }
@@ -225,6 +329,7 @@ const StorageService = (() => {
   return {
     MAX_SESSIONS,
     MAX_TURNS_PER_SESSION,
+    getOwnerId,
     saveSession,
     getSessions,
     getSessionById,

@@ -495,7 +495,15 @@
              ============================================================= -->
         <div id="user-popover-menu"
           class="hidden absolute bottom-16 left-3 right-3 bg-white dark:bg-[#20201D] border border-claudeBorder dark:border-claudeDarkBorder rounded-2xl p-3 shadow-xl space-y-3 z-50">
-          
+
+          <!-- NÚT NÂNG CẤP GÓI (giống ChatGPT — chưa kích hoạt) -->
+          <button id="btn-upgrade-plan" type="button"
+            class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-gradient-to-r from-[#DA7756] to-[#b85f43] hover:from-[#c96648] hover:to-[#a94f38] text-white text-xs font-bold transition-all"
+            title="Tính năng nâng cấp gói sẽ sớm ra mắt">
+            <i class="fa-solid fa-crown text-[11px]"></i>
+            <span>Nâng cấp gói Pro</span>
+          </button>
+
           <!-- PHẦN 1: ĐỔI MÀU GIAO DIỆN (3 DẠNG) -->
           <div>
             <p class="text-[11px] font-semibold text-claudeMuted dark:text-claudeDarkMuted mb-2 px-1">Giao diện hiển thị</p>
@@ -577,7 +585,14 @@
           </div>
         </div>
         
-        <!-- Nút Tra cứu Nguồn nghiên cứu (góc phải, tối giản) -->
+        <!-- Cụm nút bên phải header: Nâng cấp (chưa kích hoạt) + Nguồn nghiên cứu -->
+        <div class="flex items-center gap-1.5">
+        <button id="btn-upgrade-header" type="button"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-[#DA7756] to-[#b85f43] hover:from-[#c96648] hover:to-[#a94f38] transition-all"
+          title="Tính năng nâng cấp gói sẽ sớm ra mắt">
+          <i class="fa-solid fa-crown text-[11px]"></i>
+          <span class="hidden sm:inline">Nâng cấp</span>
+        </button>
         <div class="relative">
           <button id="btn-sources-toggle" type="button"
             class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-claudeMuted dark:text-claudeDarkMuted hover:text-claudeText dark:hover:text-claudeDarkText hover:bg-claudeSidebar dark:hover:bg-[#252522] transition-colors"
@@ -605,6 +620,7 @@
               <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-claudeMuted ml-auto mt-1 shrink-0"></i>
             </a>
           </div>
+        </div>
         </div>
       </header>
 
@@ -784,24 +800,40 @@
     </div>
   </div>
 
+  <!-- MODAL THAO TÁC PHIÊN CHAT (Đổi tên / Xóa — xác nhận) -->
+  <div id="session-modal" class="hidden fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-[#20201D] border border-claudeBorder dark:border-claudeDarkBorder rounded-2xl p-5 shadow-2xl">
+      <h3 id="session-modal-title" class="text-sm font-bold text-claudeText dark:text-claudeDarkText"></h3>
+      <p id="session-modal-message" class="text-xs text-claudeMuted dark:text-claudeDarkMuted mt-1.5 leading-relaxed"></p>
+      <input id="session-modal-input" type="text" maxlength="80"
+        class="hidden mt-3 w-full px-3 py-2 text-sm rounded-xl border border-claudeBorder dark:border-claudeDarkBorder bg-claudeBg dark:bg-[#181816] text-claudeText dark:text-claudeDarkText focus:outline-none focus:ring-2 focus:ring-claudeCoral/40" />
+      <div class="flex justify-end gap-2 mt-4">
+        <button id="session-modal-cancel" type="button"
+          class="px-3.5 py-2 rounded-xl text-xs font-semibold text-claudeMuted dark:text-claudeDarkMuted hover:bg-claudeSidebar dark:hover:bg-[#252522] transition-all">Hủy</button>
+        <button id="session-modal-confirm" type="button"
+          class="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-claudeCoral hover:bg-claudeCoralHover transition-all">Đồng ý</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <!-- MODULES ARCHITECTURE -->
-  <script src="js/config.js"></script>
-  <script src="js/comparisonContext.js"></script>
-  <script src="js/storageService.js"></script>
-  <script src="js/designRulesData.js"></script>
-  <script src="js/rulesService.js"></script>
-  <script src="js/imageFeatureExtractor.js"></script>
-  <script src="js/localAuditEngine.js"></script>
-  <script src="js/claimVerifier.js"></script>
-  <script src="js/personaPrompt.js"></script>
-  <script src="js/scoringService.js"></script>
-  <script src="js/redesignGenerator.js"></script>
-  <script src="js/reportExporter.js"></script>
-  <script src="js/apiService.js"></script>
-  <script src="js/router.js"></script>
-  <script src="js/uiController.js"></script>
-  <script src="js/sidebar.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/config.js?v=11"></script>
+  <script src="js/comparisonContext.js?v=11"></script>
+  <script src="js/storageService.js?v=11"></script>
+  <script src="js/designRulesData.js?v=11"></script>
+  <script src="js/rulesService.js?v=11"></script>
+  <script src="js/imageFeatureExtractor.js?v=11"></script>
+  <script src="js/localAuditEngine.js?v=11"></script>
+  <script src="js/claimVerifier.js?v=11"></script>
+  <script src="js/personaPrompt.js?v=11"></script>
+  <script src="js/scoringService.js?v=11"></script>
+  <script src="js/redesignGenerator.js?v=11"></script>
+  <script src="js/reportExporter.js?v=11"></script>
+  <script src="js/apiService.js?v=11"></script>
+  <script src="js/router.js?v=11"></script>
+  <script src="js/uiController.js?v=11"></script>
+  <script src="js/sidebar.js?v=11"></script>
+  <script src="js/app.js?v=11"></script>
 </body>
 </html>

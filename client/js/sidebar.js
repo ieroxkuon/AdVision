@@ -204,6 +204,11 @@ const SidebarController = (() => {
       if (historySection) historySection.classList.remove('hidden');
       loadSessionsFromDb();
     }
+
+    // Nút nâng cấp gói chỉ dành cho tài khoản đã đăng nhập — guest không thấy
+    ['btn-upgrade-plan', 'btn-upgrade-header'].forEach(id => {
+      document.getElementById(id)?.classList.toggle('hidden', !_currentUser);
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -562,7 +567,7 @@ const SidebarController = (() => {
     if (!window.StorageService) return;
 
     try {
-      const ownerId = _currentUser ? _currentUser.id : 'guest';
+      const ownerId = window.StorageService?.getOwnerId?.() || (_currentUser ? _currentUser.id : 'guest');
       _sessions = await window.StorageService.getSessions(ownerId);
       renderSessionList();
     } catch (e) {
@@ -573,9 +578,8 @@ const SidebarController = (() => {
   function renderSessionList() {
     if (!sessionList) return;
 
-    // Xóa các item cũ
-    const items = sessionList.querySelectorAll('.sidebar-session-item');
-    items.forEach(el => el.remove());
+    // Xóa các item và header nhóm cũ
+    sessionList.querySelectorAll('.sidebar-session-item, .session-section-header').forEach(el => el.remove());
 
     if (_sessions.length === 0) {
       if (noHistoryMsg) noHistoryMsg.classList.remove('hidden');
@@ -584,9 +588,9 @@ const SidebarController = (() => {
 
     if (noHistoryMsg) noHistoryMsg.classList.add('hidden');
 
-    _sessions.forEach((session) => {
+    const appendSessionItem = (session) => {
       const item = document.createElement('div');
-      item.className = 'sidebar-session-item group flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs text-[#1F1E1D] dark:text-[#EDECE8] hover:bg-[#E5E2D9]/60 dark:hover:bg-[#2C2B27]/60 transition-colors cursor-pointer';
+      item.className = 'sidebar-session-item group relative flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs text-[#1F1E1D] dark:text-[#EDECE8] hover:bg-[#E5E2D9]/60 dark:hover:bg-[#2C2B27]/60 transition-colors cursor-pointer';
       item.dataset.sessionId = session.id;
 
       const rawTitle = session.title || 'Phiên thẩm định';
@@ -595,54 +599,308 @@ const SidebarController = (() => {
         : rawTitle.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       item.innerHTML = `
         <div class="flex items-center gap-2 min-w-0 flex-1">
+          ${session.pinned ? '<i class="fa-solid fa-thumbtack text-[#DA7756] text-[9px] shrink-0" title="Đã ghim"></i>' : ''}
           <i class="fa-regular fa-message text-[#DA7756] text-[11px] shrink-0"></i>
           <span class="truncate font-medium" title="${safeTitle}">${safeTitle}</span>
         </div>
-        <button class="btn-copy-session opacity-0 group-hover:opacity-100 p-1 hover:text-[#DA7756] text-[#6E6D69] dark:text-[#9A9892] transition-opacity" title="Sao chép liên kết phiên">
-          <i class="fa-regular fa-link text-[10px]"></i>
-        </button>
-        <button class="btn-delete-session opacity-0 group-hover:opacity-100 p-1 hover:text-rose-500 text-[#6E6D69] dark:text-[#9A9892] transition-opacity" title="Xóa đoạn chat">
-          <i class="fa-regular fa-trash-can text-[10px]"></i>
+        <button class="btn-session-menu opacity-0 group-hover:opacity-100 p-1 hover:text-[#DA7756] text-[#6E6D69] dark:text-[#9A9892] transition-opacity shrink-0" title="Tùy chọn đoạn chat">
+          <i class="fa-solid fa-ellipsis-vertical text-[10px]"></i>
         </button>
       `;
 
       // Click vào phiên -> Khôi phục cuộc hội thoại để chat tiếp
       item.addEventListener('click', (e) => {
-        if (e.target.closest('.btn-delete-session')) return;
+        if (e.target.closest('.btn-session-menu') || e.target.closest('.session-menu')) return;
         selectSession(session);
       });
 
-      // Nút sao chép liên kết phiên (/c/{id})
-      const btnCopy = item.querySelector('.btn-copy-session');
-      btnCopy?.addEventListener('click', async (e) => {
+      // Menu 3 chấm: Ghim / Đổi tên / Chia sẻ / Xóa (kiểu ChatGPT)
+      const btnMenu = item.querySelector('.btn-session-menu');
+      btnMenu?.addEventListener('click', (e) => {
         e.stopPropagation();
-        const url = `${window.location.origin}/c/${encodeURIComponent(session.id)}`;
-        try {
-          await navigator.clipboard.writeText(url);
-          btnCopy.innerHTML = '<i class="fa-solid fa-check text-emerald-500 text-[10px]"></i>';
-          btnCopy.title = 'Đã sao chép liên kết!';
-          setTimeout(() => {
-            btnCopy.innerHTML = '<i class="fa-regular fa-link text-[10px]"></i>';
-            btnCopy.title = 'Sao chép liên kết phiên';
-          }, 1800);
-        } catch (err) {
-          prompt('Sao chép liên kết phiên:', url);
-        }
-      });
-
-      // Nút xóa phiên
-      const btnDel = item.querySelector('.btn-delete-session');
-      btnDel?.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        if (window.StorageService) {
-          await window.StorageService.deleteSession(session.id);
-          _sessions = _sessions.filter(s => s.id !== session.id);
-          renderSessionList();
-        }
+        toggleSessionMenu(item, session);
       });
 
       sessionList.appendChild(item);
+    };
+
+    const addSectionHeader = (label) => {
+      const header = document.createElement('p');
+      header.className = 'session-section-header px-2.5 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#6E6D69] dark:text-[#9A9892]';
+      header.textContent = label;
+      sessionList.appendChild(header);
+    };
+
+    // Nhóm "Đã ghim" nổi phía trên danh sách chat thường (chỉ hiện khi có ghim)
+    const pinnedSessions = _sessions.filter(s => s.pinned);
+    const recentSessions = _sessions.filter(s => !s.pinned);
+    if (pinnedSessions.length) {
+      addSectionHeader('Đã ghim');
+      pinnedSessions.forEach(appendSessionItem);
+    }
+    recentSessions.forEach(appendSessionItem);
+  }
+
+  // Đóng mọi dropdown menu phiên đang mở
+  function closeAllSessionMenus(except = null) {
+    document.querySelectorAll('.session-menu').forEach(m => {
+      if (m !== except) m.remove();
     });
+  }
+
+  // Modal xác nhận / nhập liệu dùng chung cho phiên chat
+  function openSessionModal({ title, message, inputValue = '', confirmText = 'Đồng ý', danger = false, showInput = false }) {
+    const modal = document.getElementById('session-modal');
+    if (!modal) return Promise.resolve(null);
+    const titleEl = document.getElementById('session-modal-title');
+    const msgEl = document.getElementById('session-modal-message');
+    const inputEl = document.getElementById('session-modal-input');
+    const cancelBtn = document.getElementById('session-modal-cancel');
+    const confirmBtn = document.getElementById('session-modal-confirm');
+
+    titleEl.textContent = title;
+    msgEl.textContent = message || '';
+    msgEl.classList.toggle('hidden', !message);
+    inputEl.classList.toggle('hidden', !showInput);
+    if (showInput) { inputEl.value = inputValue; }
+    confirmBtn.textContent = confirmText;
+    confirmBtn.className = 'px-3.5 py-2 rounded-xl text-xs font-semibold text-white transition-all ' +
+      (danger ? 'bg-rose-500 hover:bg-rose-600' : 'bg-claudeCoral hover:bg-claudeCoralHover');
+
+    modal.classList.remove('hidden');
+    if (showInput) setTimeout(() => inputEl.focus(), 50);
+
+    return new Promise((resolve) => {
+      const cleanup = (val) => {
+        modal.classList.add('hidden');
+        cancelBtn.removeEventListener('click', onCancel);
+        confirmBtn.removeEventListener('click', onConfirm);
+        modal.removeEventListener('click', onBackdrop);
+        resolve(val);
+      };
+      const onCancel = () => cleanup(null);
+      const onConfirm = () => cleanup(showInput ? inputEl.value.trim() : true);
+      const onBackdrop = (e) => { if (e.target === modal) cleanup(null); };
+      cancelBtn.addEventListener('click', onCancel);
+      confirmBtn.addEventListener('click', onConfirm);
+      modal.addEventListener('click', onBackdrop);
+    });
+  }
+
+  // Tạo / chuyển trạng thái dropdown menu của 1 phiên
+  function toggleSessionMenu(item, session) {
+    closeAllSessionMenus();
+    const existing = item.querySelector('.session-menu');
+    if (existing) { existing.remove(); return; }
+
+    const menu = document.createElement('div');
+    menu.className = 'session-menu absolute right-1 top-9 z-30 w-40 bg-white dark:bg-[#20201D] border border-claudeBorder dark:border-claudeDarkBorder rounded-xl shadow-lg p-1 text-xs';
+    const esc = (s) => (window.UIController?.escapeHtml ? window.UIController.escapeHtml(s) : String(s));
+    menu.innerHTML = `
+      <button data-act="pin" class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-claudeSidebar dark:hover:bg-[#252522] text-left">
+        <i class="fa-solid ${session.pinned ? 'fa-thumbtack text-[#DA7756]' : 'fa-thumbtack'} text-[10px] w-3"></i><span>${session.pinned ? 'Bỏ ghim' : 'Ghim đoạn chat'}</span>
+      </button>
+      <button data-act="rename" class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-claudeSidebar dark:hover:bg-[#252522] text-left">
+        <i class="fa-regular fa-pen-to-square text-[10px] w-3"></i><span>Đổi tên</span>
+      </button>
+      <button data-act="share" class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-claudeSidebar dark:hover:bg-[#252522] text-left">
+        <i class="fa-solid fa-share-nodes text-[10px] w-3"></i><span>Chia sẻ</span>
+      </button>
+      <button data-act="delete" class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-left">
+        <i class="fa-regular fa-trash-can text-[10px] w-3"></i><span>Xóa</span>
+      </button>
+    `;
+    item.appendChild(menu);
+
+    menu.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const act = btn.dataset.act;
+      menu.remove();
+      if (act === 'pin') {
+        session.pinned = !session.pinned;
+        await window.StorageService?.saveSession(session);
+        await loadSessionsFromDb();
+      } else if (act === 'rename') {
+        const newTitle = await openSessionModal({
+          title: 'Đổi tên đoạn chat',
+          message: 'Nhập tên mới cho đoạn chat này:',
+          inputValue: session.title || '',
+          confirmText: 'Lưu',
+          showInput: true
+        });
+        if (newTitle) {
+          session.title = newTitle.slice(0, 80);
+          await window.StorageService?.saveSession(session);
+          await loadSessionsFromDb();
+        }
+      } else if (act === 'share') {
+        await shareSession(session);
+      } else if (act === 'delete') {
+        const ok = await openSessionModal({
+          title: 'Xóa đoạn chat?',
+          message: `Đoạn chat "${esc(session.title || 'này')}" sẽ bị xóa vĩnh viễn và không thể khôi phục.`,
+          confirmText: 'Xóa',
+          danger: true
+        });
+        if (ok === true) {
+          await window.StorageService?.deleteSession(session.id);
+          _sessions = _sessions.filter(s => s.id !== session.id);
+          renderSessionList();
+        }
+      }
+    });
+
+    // Đóng menu khi click ra ngoài
+    setTimeout(() => {
+      const onDocClick = (ev) => {
+        if (!item.contains(ev.target)) {
+          menu.remove();
+          document.removeEventListener('click', onDocClick);
+        }
+      };
+      document.addEventListener('click', onDocClick);
+    }, 0);
+  }
+
+  // Toast nhỏ kiểu ChatGPT: "Đã sao chép liên kết"
+  function showSessionToast(html, ms = 2600) {
+    document.getElementById('session-toast')?.remove();
+    const toast = document.createElement('div');
+    toast.id = 'session-toast';
+    toast.className = 'fixed top-6 left-1/2 -translate-x-1/2 bg-[#181816] text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl z-[9999] border border-[#2C2B27] flex items-center gap-2';
+    toast.innerHTML = html;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), ms);
+  }
+
+  // ---- Share payload: nén + mã hóa vào URL hash ----
+  // Link /share#s=<data> tự chứa nội dung chat nên hoạt động trên mọi môi
+  // trường (Vercel serverless không giữ state) và mở được bởi mọi tài khoản.
+  function _b64urlEncode(bytes) {
+    let bin = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function _b64urlDecode(str) {
+    let s = String(str).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    const bin = atob(s);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+  async function encodeShareData(data) {
+    const bytes = new TextEncoder().encode(JSON.stringify(data));
+    if (typeof CompressionStream !== 'undefined') {
+      const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+      return 'd.' + _b64urlEncode(compressed);
+    }
+    return 'p.' + _b64urlEncode(bytes);
+  }
+  async function decodeShareData(encoded) {
+    const s = String(encoded || '');
+    const dot = s.indexOf('.');
+    if (dot < 0) throw new Error('bad payload');
+    const mode = s.slice(0, dot);
+    const bytes = _b64urlDecode(s.slice(dot + 1));
+    if (mode === 'd' && typeof DecompressionStream !== 'undefined') {
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      const plain = new Uint8Array(await new Response(stream).arrayBuffer());
+      return JSON.parse(new TextDecoder().decode(plain));
+    }
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+
+  // Tạo liên kết chia sẻ (tự chứa dữ liệu trong URL hash) rồi copy vào clipboard
+  async function shareSession(session) {
+    const messages = (session.conversationHistory || [])
+      .filter(m => m && m.text)
+      .map(m => ({ role: m.role === 'model' ? 'model' : 'user', text: m.text }));
+    if (!messages.length) {
+      showSessionToast('<i class="fa-solid fa-circle-info text-[#DA7756]"></i> Đoạn chat này chưa có nội dung để chia sẻ.');
+      return;
+    }
+    showSessionToast('<i class="fa-solid fa-circle-notch fa-spin text-[#DA7756]"></i> Đang tạo liên kết chia sẻ...');
+    try {
+      const payload = await encodeShareData({
+        title: session.title || 'Đoạn chat',
+        messages,
+        createdAt: Date.now()
+      });
+      if (payload.length > 1500000) {
+        showSessionToast('<i class="fa-solid fa-triangle-exclamation text-amber-400"></i> Đoạn chat quá dài để tạo liên kết chia sẻ.');
+        return;
+      }
+      const url = `${window.location.origin}/share#s=${payload}`;
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      } catch (_) {
+        // Fallback cho môi trường chặn Clipboard API (iframe, quyền bị từ chối)
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand('copy');
+          ta.remove();
+        } catch (_) { copied = false; }
+      }
+      showSessionToast(copied
+        ? '<i class="fa-solid fa-check text-emerald-400"></i> Đã sao chép liên kết chia sẻ!'
+        : `<i class="fa-solid fa-link text-[#DA7756]"></i> Liên kết: <a href="${url}" target="_blank" class="underline break-all">${url.slice(0, 90)}…</a>`);
+    } catch (err) {
+      showSessionToast('<i class="fa-solid fa-triangle-exclamation text-amber-400"></i> Chưa tạo được liên kết, bạn thử lại sau nhé.');
+    }
+  }
+
+  // Mở đoạn chat được chia sẻ như một phiên chat bình thường:
+  // nhập vào IndexedDB rồi chuyển tới /c/<id> để người nhận chat tiếp được.
+  async function renderSharedChat() {
+    const container = document.getElementById('chat-container');
+    if (!container) return;
+    container.innerHTML = '<div class="text-center text-xs text-claudeMuted py-8">Đang mở đoạn chat được chia sẻ...</div>';
+    try {
+      // Ưu tiên payload tự chứa trong URL hash (#s=...)
+      const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+      let data = null;
+      const encoded = hashParams.get('s');
+      if (encoded) {
+        data = await decodeShareData(encoded);
+      } else {
+        // Tương thích link cũ /share/<id> lưu phía server
+        const shareId = window.AppRouter?.getCurrentRoute?.().shareId;
+        if (!shareId) throw new Error('empty share');
+        const res = await fetch(`/api/share/${encodeURIComponent(shareId)}`);
+        if (!res.ok) throw new Error('not found');
+        data = await res.json();
+      }
+      const messages = (data.messages || [])
+        .filter(m => m && m.text)
+        .map(m => ({ role: m.role === 'model' ? 'model' : 'user', text: m.text }));
+      if (!messages.length) throw new Error('empty chat');
+
+      // Lưu thành phiên mới của người nhận rồi mở như chat thường
+      const saved = await addSession({
+        id: 'sess-shared-' + Date.now(),
+        title: data.title || 'Đoạn chat được chia sẻ',
+        conversationHistory: messages,
+        stage: 'deep_dive'
+      });
+      const newId = saved?.id || saved;
+      if (!newId) throw new Error('save failed');
+      window.AppRouter.navigate(`/c/${encodeURIComponent(newId)}`, { replace: true });
+    } catch (e) {
+      container.innerHTML = '<div class="text-center text-xs text-claudeMuted py-8">Không mở được đoạn chat này. Liên kết có thể đã hết hạn hoặc không tồn tại.</div>';
+    }
   }
 
   // Chọn 1 phiên để chat tiếp.
@@ -672,6 +930,23 @@ const SidebarController = (() => {
     const previousRoute = _activeRoute;
     _activeRoute = route;
 
+    // Reset chế độ chỉ xem khi rời khỏi trang share
+    if (route.name !== 'share') {
+      if (window.AppController?.state) window.AppController.state.viewOnly = false;
+      const input = document.getElementById('chat-input');
+      const form = document.getElementById('chat-form');
+      if (input && input.disabled) {
+        input.disabled = false;
+        input.placeholder = 'Nhắn tin cho Hoàng An, gửi ảnh hoặc đặt câu hỏi...';
+      }
+      if (form && form.style.display === 'none') form.style.display = '';
+    }
+
+    if (route.name === 'share') {
+      renderSharedChat();
+      return;
+    }
+
     if (route.name === 'notFound') {
       window.AppRouter.navigate('/', { replace: true, skipNewChat: true });
       return;
@@ -698,7 +973,7 @@ const SidebarController = (() => {
       const currentRoute = window.AppRouter.getCurrentRoute();
       if (currentRoute.name !== 'chat' || currentRoute.sessionId !== route.sessionId) return;
 
-      const ownerId = _currentUser ? _currentUser.id : 'guest';
+      const ownerId = window.StorageService?.getOwnerId?.() || (_currentUser ? _currentUser.id : 'guest');
       if (!session || session.userId !== ownerId) {
         window.AppRouter.navigate('/', { replace: true, skipNewChat: true });
         window.AppController?.startNewChat(false);
@@ -718,12 +993,14 @@ const SidebarController = (() => {
     }
   }
 
-  // Thêm hoặc cập nhật session (Guest lưu cục bộ dưới userId 'guest')
+  // Thêm hoặc cập nhật session (Guest dùng ID riêng per trình duyệt, đồng bộ cloud)
   async function addSession(sessionData) {
     if (!window.StorageService || !sessionData || !sessionData.id) return;
 
-    const ownerId = _currentUser ? _currentUser.id : 'guest';
+    const ownerId = window.StorageService?.getOwnerId?.() || (_currentUser ? _currentUser.id : 'guest');
+    const existingSession = _sessions.find(s => s.id === sessionData.id);
     const saved = await window.StorageService.saveSession({
+      pinned: existingSession ? !!existingSession.pinned : false,
       ...sessionData,
       sessionImages: window.AppController?.state?.currentSessionId === sessionData.id
         ? window.AppController.state.sessionImages || [] : sessionData.sessionImages || [],
@@ -742,7 +1019,9 @@ const SidebarController = (() => {
         _sessions = _sessions.slice(0, window.StorageService.MAX_SESSIONS);
       }
       renderSessionList();
+      return saved;
     }
+    return null;
   }
 
   // Cập nhật một phần dữ liệu của phiên đang mở (vd: lưu thêm scoreData)
@@ -828,6 +1107,11 @@ const SidebarController = (() => {
     document.getElementById('btn-new-chat-sidebar')?.addEventListener('click', () => {
       window.AppController?.startNewChat();
     });
+
+    // Nút nâng cấp gói: hiển thị như button thường nhưng chưa có điểm đến
+    const upgradeToast = () => showSessionToast('<i class="fa-solid fa-crown text-[#DA7756]"></i> Tính năng nâng cấp gói sẽ sớm ra mắt.');
+    document.getElementById('btn-upgrade-plan')?.addEventListener('click', upgradeToast);
+    document.getElementById('btn-upgrade-header')?.addEventListener('click', upgradeToast);
 
     window.addEventListener('app:routechange', (event) => {
       void handleRouteChange(event);

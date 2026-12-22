@@ -42,11 +42,14 @@ const UIController = {
 
   // Trạng thái hiển thị AI đang phản hồi
   isAiTyping: false,
+  // Bộ đếm thế hệ stream — tăng để hủy stream đang chạy (vd: chuyển phiên chat giữa chừng)
+  _streamSeq: 0,
 
   // Cấu hình tốc độ phản hồi & hiển thị chữ tự nhiên (Adaptive Delay & Streaming Speed)
-  DEFAULT_MIN_THINK_MS: 900,    // Thời gian "suy nghĩ" tối thiểu khi không gọi API hoặc API quá nhanh
-  DEFAULT_WORD_DELAY: 22,       // Tốc độ gõ từng từ (ms/từ) — mượt mà, dễ đọc
-  DEFAULT_LINE_PAUSE_MS: 65,    // Khoảng nghỉ nhẹ giữa các đoạn/dòng
+  DEFAULT_MIN_THINK_MS: 1400,   // Thời gian "suy nghĩ" tối thiểu — giữ nhịp tự nhiên kể cả khi không gọi API
+  DEFAULT_STREAM_START_MS: 550, // Nhịp dừng ngắn trước khi bắt đầu viết — giống agent đang soạn câu trả lời
+  DEFAULT_WORD_DELAY: 27,       // Tốc độ gõ từng từ (ms/từ) — ngang nhịp ChatGPT, dễ theo dõi
+  DEFAULT_LINE_PAUSE_MS: 85,    // Khoảng nghỉ nhẹ giữa các đoạn/dòng
 
   /**
    * Độ trễ thích ứng (Adaptive Delay):
@@ -200,6 +203,12 @@ const UIController = {
     this.scrollToBottom();
   },
 
+  // Hủy mọi stream đang chạy (dùng khi chuyển phiên / mở chat khác)
+  cancelActiveStream() {
+    this._streamSeq++;
+    this.hideTypingIndicator();
+  },
+
   // Hiển thị chỉ báo đang suy nghĩ / soạn tin (phong cách Claude.ai)
   showTypingIndicator(message = "Đang soạn câu trả lời...") {
     this.isAiTyping = true;
@@ -285,6 +294,14 @@ const UIController = {
   // Hiệu ứng hiển thị chữ từng từ mượt mà & định dạng thẻ trực quan
   async streamLines(linesArray, actionButtons = null) {
     this.isAiTyping = true;
+    const streamId = ++this._streamSeq;
+    const isStale = () => streamId !== this._streamSeq;
+    // Nhịp "soạn câu trả lời" (chấm typing) trước khi viết — tránh cảm giác phản hồi tức thì
+    this.showTypingIndicator();
+    await this.delay(this.DEFAULT_STREAM_START_MS);
+    if (isStale()) { this.isAiTyping = false; return; }
+    this.hideTypingIndicator();
+    this.isAiTyping = true; // giữ khóa tương tác trong suốt quá trình stream
     const messageWrapperId = `agent-msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const html = `
       <div class="flex gap-3.5 items-start">
@@ -299,6 +316,7 @@ const UIController = {
     const container = document.getElementById(messageWrapperId);
 
     for (let i = 0; i < linesArray.length; i++) {
+      if (isStale()) return;
       const line = linesArray[i].trim();
       if (!line) continue;
 
@@ -335,6 +353,8 @@ const UIController = {
       await this.streamTextToElement(el, line);
     }
 
+    if (isStale()) return;
+
     // Nút sao chép câu trả lời (chuẩn UX các web chatbot hiện đại)
     const rawFullText = linesArray.join('\n').trim();
     if (rawFullText) {
@@ -353,7 +373,7 @@ const UIController = {
     // hội thoại chỉ gồm text + thẻ dữ liệu, không nút gợi ý sau mỗi phản hồi.
     void actionButtons;
 
-    this.isAiTyping = false;
+    if (!isStale()) this.isAiTyping = false;
   },
 
   // Render tin nhắn AI tĩnh (dùng khi khôi phục lịch sử chat cũ không cần stream từng từ)

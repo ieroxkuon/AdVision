@@ -43,6 +43,12 @@ const AdvConfig = {
   // Google OAuth Client ID chính thức từ Google Cloud Console (Loại Web application)
   GOOGLE_CLIENT_ID: "748430716195-hk1kn197r5cdm18vs0vafsmv24532mrg.apps.googleusercontent.com",
 
+  // Supabase backend cho lịch sử chat (publishable key — an toàn cho client).
+  // Secret key KHÔNG BAO GIỜ được nhúng vào frontend.
+  SUPABASE_URL: "https://vjmdoksjonzmhppqhrtl.supabase.co",
+  SUPABASE_KEY: "sb_publishable_3rpY0HEMW-LjBs43kw5nRw_attr-63A",
+  SUPABASE_TABLE: "chat_sessions",
+
   // Các định danh lưu trữ trong LocalStorage
   STORAGE_KEYS: {
     API_KEY: 'GEMINI_API_KEY',

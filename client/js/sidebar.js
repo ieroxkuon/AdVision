@@ -200,7 +200,7 @@ const SidebarController = (() => {
       if (btnGoogleLogin) btnGoogleLogin.classList.remove('hidden');
       if (btnLogout) btnLogout.classList.add('hidden');
 
-      // Guest vẫn xem được lịch sử phiên đã lưu cục bộ trên trình duyệt này
+      // Guest: phiên chỉ là chat tạm trong tab (bộ nhớ), không lưu đĩa/cloud
       if (historySection) historySection.classList.remove('hidden');
       loadSessionsFromDb();
     }
@@ -578,11 +578,20 @@ const SidebarController = (() => {
   function renderSessionList() {
     if (!sessionList) return;
 
+    // Guest (chưa đăng nhập): phiên chỉ là chat tạm trong tab — không có menu quản lý
+    // (ghim/đổi tên/chia sẻ/xóa) giống mô hình ChatGPT; đăng nhập mới lưu & quản lý được.
+    const isGuest = !(window.StorageService?.getCurrentUser?.()?.id);
+
     // Xóa các item và header nhóm cũ
     sessionList.querySelectorAll('.sidebar-session-item, .session-section-header').forEach(el => el.remove());
 
     if (_sessions.length === 0) {
-      if (noHistoryMsg) noHistoryMsg.classList.remove('hidden');
+      if (noHistoryMsg) {
+        noHistoryMsg.textContent = isGuest
+          ? 'Chưa có đoạn chat nào. Đăng nhập để lưu và quản lý lịch sử chat.'
+          : 'Chưa có đoạn chat nào.';
+        noHistoryMsg.classList.remove('hidden');
+      }
       return;
     }
 
@@ -603,9 +612,10 @@ const SidebarController = (() => {
           <i class="fa-regular fa-message text-[#DA7756] text-[11px] shrink-0"></i>
           <span class="truncate font-medium" title="${safeTitle}">${safeTitle}</span>
         </div>
+        ${isGuest ? '' : `
         <button class="btn-session-menu opacity-0 group-hover:opacity-100 p-1 hover:text-[#DA7756] text-[#6E6D69] dark:text-[#9A9892] transition-opacity shrink-0" title="Tùy chọn đoạn chat">
           <i class="fa-solid fa-ellipsis-vertical text-[10px]"></i>
-        </button>
+        </button>`}
       `;
 
       // Click vào phiên -> Khôi phục cuộc hội thoại để chat tiếp
@@ -614,12 +624,14 @@ const SidebarController = (() => {
         selectSession(session);
       });
 
-      // Menu 3 chấm: Ghim / Đổi tên / Chia sẻ / Xóa (kiểu ChatGPT)
+      // Menu 3 chấm: Ghim / Đổi tên / Chia sẻ / Xóa (kiểu ChatGPT) — chỉ tài khoản đăng nhập
       const btnMenu = item.querySelector('.btn-session-menu');
-      btnMenu?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleSessionMenu(item, session);
-      });
+      if (!isGuest) {
+        btnMenu?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleSessionMenu(item, session);
+        });
+      }
 
       sessionList.appendChild(item);
     };

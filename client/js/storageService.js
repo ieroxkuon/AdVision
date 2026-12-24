@@ -95,6 +95,20 @@ const StorageService = (() => {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // CHẾ ĐỘ KHÁCH (chưa đăng nhập) — giống ChatGPT:
+  // phiên chat chỉ tồn tại trong bộ nhớ tab hiện tại, KHÔNG lưu IndexedDB,
+  // KHÔNG đồng bộ Supabase; mất khi tải lại trang. Đăng nhập -> flush lên cloud.
+  // ---------------------------------------------------------------------------
+  const _guestStore = new Map(); // id -> record
+  const _isGuest = () => !(getCurrentUser() && getCurrentUser().id);
+
+  function _guestList(limit = MAX_SESSIONS) {
+    const list = [..._guestStore.values()].sort((a, b) =>
+      ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || (b.updatedAt || 0) - (a.updatedAt || 0));
+    return limit && limit > 0 ? list.slice(0, limit) : list;
+  }
+
   // Khởi tạo và kết nối IndexedDB
   function getDb() {
     if (_dbPromise) return _dbPromise;
@@ -156,6 +170,13 @@ const StorageService = (() => {
         dateString: new Date().toLocaleDateString('vi-VN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
       };
 
+      // Guest: chỉ lưu trong bộ nhớ tab, không chạm IndexedDB/Supabase
+      if (_isGuest()) {
+        _guestStore.set(record.id, record);
+        await cleanupOldSessions(record.userId);
+        return record;
+      }
+
       await new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_SESSIONS, 'readwrite');
         const store = tx.objectStore(STORE_SESSIONS);
@@ -191,6 +212,9 @@ const StorageService = (() => {
   async function getSessions(userId, limit = MAX_SESSIONS) {
     try {
       if (!userId) return [];
+
+      // Guest: trả danh sách phiên tạm trong bộ nhớ tab hiện tại
+      if (_isGuest()) return _guestList(limit);
 
       // Ưu tiên cloud; lỗi mạng -> fallback IndexedDB cache
       if (_remoteEnabled()) {
@@ -237,6 +261,7 @@ const StorageService = (() => {
    */
   async function getSessionById(id) {
     try {
+      if (_isGuest()) return _guestStore.get(id) || null;
       if (_remoteEnabled()) {
         try {
           const remote = await _remoteGetById(id);
@@ -263,6 +288,10 @@ const StorageService = (() => {
    */
   async function deleteSession(id) {
     try {
+      if (_isGuest()) {
+        _guestStore.delete(id);
+        return true;
+      }
       if (_remoteEnabled()) {
         try { await _remoteDelete(id); } catch (e) {
           console.warn('[StorageService] remote delete lỗi:', e.message);
@@ -310,6 +339,18 @@ const StorageService = (() => {
       localStorage.setItem('adv_current_user', JSON.stringify(user));
     } catch (e) {
       localStorage.setItem('adv_current_user', JSON.stringify(user));
+    }
+
+    // Đăng nhập xong -> chuyển các phiên chat tạm của guest sang tài khoản
+    // (ghi IndexedDB + đồng bộ Supabase như phiên bình thường)
+    if (_guestStore.size > 0 && user && user.id) {
+      const pending = [..._guestStore.values()];
+      _guestStore.clear();
+      for (const rec of pending) {
+        try {
+          await saveSession({ ...rec, userId: String(user.id) });
+        } catch (e) {}
+      }
     }
   }
 

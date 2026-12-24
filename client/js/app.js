@@ -674,7 +674,12 @@ const AppController = {
       compare: 'So sánh ảnh nào tốt hơn',
       regions: 'Khoanh vùng các lỗi trên ảnh'
     };
-    UIController.appendUserMessage(topicLabels[topic] || topic, []);
+    const displayUserText = (options.userText && options.userText.trim())
+      ? options.userText.trim()
+      : (topicLabels[topic] || topic);
+    if (!options.alreadyShown) {
+      UIController.appendUserMessage(displayUserText, []);
+    }
     UIController.showTypingIndicator();
 
     let apiResponse = '';
@@ -686,14 +691,14 @@ const AppController = {
       }));
     } catch (err) {
       UIController.hideTypingIndicator();
-      this.showApiError(err.message, () => this.handleFollowUpTopic(topic));
+      this.showApiError(err.message, () => this.handleFollowUpTopic(topic, { ...options, alreadyShown: true }));
       return;
     }
 
     UIController.hideTypingIndicator();
     apiResponse = this._applyChatRegions(apiResponse,
       this.state.sessionImages.length > 1 ? this.state.sessionImages.length : 1);
-    this.state.conversationHistory.push({ role: 'user', text: topicLabels[topic] || topic });
+    this.state.conversationHistory.push({ role: 'user', text: displayUserText });
     this.state.conversationHistory.push({ role: 'model', text: apiResponse });
     this.state.conversationStage = 'deep_dive';
     this._verifyClaims(apiResponse, this.state.activeImageData);
@@ -759,7 +764,7 @@ const AppController = {
   },
 
   // Vòng 5: Xử lý hướng dẫn fix cụ thể (CTA màu, typography, layout, thông số kênh)
-  async handleActionableFix(actionType) {
+  async handleActionableFix(actionType, { alreadyShown = false } = {}) {
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
 
@@ -776,7 +781,9 @@ const AppController = {
       fix_layout:      '📐 Chỉnh lại bố cục tổng thể',
       platform_specs:  '📋 Thông số kỹ thuật chuẩn kênh'
     };
-    UIController.appendUserMessage(actionLabels[actionType] || actionType, []);
+    if (!alreadyShown) {
+      UIController.appendUserMessage(actionLabels[actionType] || actionType, []);
+    }
     UIController.showTypingIndicator("Đang chuẩn bị hướng dẫn chi tiết...");
 
     let apiResponse = '';
@@ -788,7 +795,7 @@ const AppController = {
       }));
     } catch (err) {
       UIController.hideTypingIndicator();
-      this.showApiError(err.message, () => this.handleActionableFix(actionType));
+      this.showApiError(err.message, () => this.handleActionableFix(actionType, { alreadyShown: true }));
       return;
     }
 

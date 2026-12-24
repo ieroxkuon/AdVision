@@ -815,7 +815,7 @@ const AppController = {
   // ===========================================================================
   // RUBRIC CHẤM ĐIỂM ĐỊNH LƯỢNG 6 TIÊU CHÍ (COMPOUND AI SYSTEM)
   // ===========================================================================
-  async handleRubricScore() {
+  async handleRubricScore({ alreadyShown = false, userText = '' } = {}) {
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
 
@@ -826,7 +826,10 @@ const AppController = {
     }
 
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
-    UIController.appendUserMessage("Chấm điểm ảnh này", []);
+    const displayPrompt = (userText && userText.trim()) ? userText.trim() : 'Chấm điểm ảnh này';
+    if (!alreadyShown) {
+      UIController.appendUserMessage(displayPrompt, []);
+    }
     UIController.showTypingIndicator("Đang chấm điểm ảnh...");
 
     // Audit cục bộ deterministic vẫn chạy để lưu bằng chứng đo (UI card + báo cáo
@@ -856,7 +859,7 @@ const AppController = {
       }));
     } catch (err) {
       UIController.hideTypingIndicator();
-      this.showApiError(err.message, () => this.handleRubricScore());
+      this.showApiError(err.message, () => this.handleRubricScore({ alreadyShown: true, userText: displayPrompt }));
       return;
     }
 
@@ -891,7 +894,7 @@ const AppController = {
         }
       } catch (e) { }
 
-      this.state.conversationHistory.push({ role: 'user', text: 'Chấm điểm ảnh này' });
+      this.state.conversationHistory.push({ role: 'user', text: displayPrompt });
       this.state.conversationHistory.push({ role: 'model', text: lines.join('\n') });
       this._persistCurrentSession();
 
@@ -1310,7 +1313,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     // Kiểm tra ý định chấm điểm Rubric 6 tiêu chí bằng ngôn ngữ tự nhiên
     const isScoreRequest = /\b(chấm điểm|6 tiêu chí|sáu tiêu chí|bảng điểm|điểm số|rubric)\b/i.test(text);
     if (isScoreRequest && this.state.activeImageData && sentImages.length === 0) {
-      await this.handleRubricScore();
+      await this.handleRubricScore({ alreadyShown: true, userText: text });
       return;
     }
 

@@ -52,17 +52,17 @@ const AdminInspector = {
       ? this._badge(`Agent đã tự sửa (${selfCorr.beforeContradicted}→${selfCorr.afterContradicted})`, 'blue')
       : '';
 
-    // 1. Local CV
+    // 1. Local CV + công thức tính rõ ràng
     let localCvHtml = '<p class="text-slate-400 italic">Chưa có dữ liệu đo ảnh ở lượt này.</p>';
     if (features && tel) {
       const colors = Array.isArray(tel.palette) ? tel.palette.map(c => `${c.hex} (${c.ratio})`).join(', ') : 'n/a';
       localCvHtml = `
-        <ul class="space-y-1">
-          <li><b>Kích thước & Tỷ lệ:</b> ${this._esc(features.dimensions || 'n/a')} (${this._esc(features.aspectRatio || 'n/a')}) — <i>đọc trực tiếp kích thước pixel để đối chiếu khung chuẩn kênh.</i></li>
-          <li><b>Bảng màu 60-30-10:</b> ${this._esc(colors)} — <i>gom cụm màu bằng K-Means trên Canvas.</i></li>
-          <li><b>Tương phản WCAG 2.1:</b> ${this._esc(tel.wcag?.contrastRatio || 'n/a')} (${tel.wcag?.wcagAA ? 'Đạt AA' : 'Chưa đạt'}) — <i>tính chênh lệch độ chói theo chuẩn W3C (≥ 4.5:1).</i></li>
-          <li><b>Mật độ chữ (Sobel 10×10):</b> ${this._esc(tel.textDensity?.estimatedTextPercent || 'n/a')} — <i>đo mật độ nét chữ đối chiếu ngưỡng tối đa 20% của Meta/Google Ads.</i></li>
-          <li><b>Tâm thu hút (Saliency 1/3):</b> ${this._esc(tel.saliency?.dominantZone || 'n/a')} (${tel.saliency?.followsRuleOfThirds ? 'Khớp 1/3' : 'Lệch 1/3'}) — <i>xác định vùng nổi bật nhất trong 2 giây đầu.</i></li>
+        <ul class="space-y-1.5">
+          <li><b>Kích thước & Tỷ lệ:</b> ${this._esc(features.dimensions || 'n/a')} (${this._esc(features.aspectRatio || 'n/a')})<br><span class="text-slate-500">Công thức: <code>w / h</code> đọc từ pixel ảnh, đối chiếu chuẩn kênh (FB 1:1/4:5, TikTok 9:16).</span></li>
+          <li><b>Bảng màu 60-30-10:</b> ${this._esc(colors)}<br><span class="text-slate-500">Phương pháp: Phân cụm <b>K-Means (Học máy không giám sát)</b> gom điểm ảnh thành 3 nhóm màu chính–phụ–nhấn.</span></li>
+          <li><b>Tương phản WCAG 2.1:</b> ${this._esc(tel.wcag?.contrastRatio || 'n/a')} (${tel.wcag?.wcagAA ? 'Đạt AA' : 'Chưa đạt'})<br><span class="text-slate-500">Công thức W3C: <code>(L_sáng + 0.05) / (L_tối + 0.05)</code> với độ chói <code>L = 0.2126R + 0.7152G + 0.7222B</code> (ngưỡng đạt ≥ 4.5:1).</span></li>
+          <li><b>Mật độ chữ (Sobel 10×10):</b> ${this._esc(tel.textDensity?.estimatedTextPercent || 'n/a')}<br><span class="text-slate-500">Công thức: Chia ảnh thành 100 ô (10×10), đếm % ô có biên cạnh Sobel mạnh vượt ngưỡng để đối chiếu luật tối đa 20% chữ (Meta/Google Ads).</span></li>
+          <li><b>Tâm thu hút (Saliency 1/3):</b> ${this._esc(tel.saliency?.dominantZone || 'n/a')} (${tel.saliency?.followsRuleOfThirds ? 'Khớp 1/3' : 'Lệch 1/3'})<br><span class="text-slate-500">Phương pháp: Chia lưới 12×12, tính điểm nổi bật (độ lệch màu nền + mật độ chi tiết) để kiểm tra Quy tắc 1/3.</span></li>
         </ul>`;
     }
 
@@ -76,16 +76,25 @@ const AdminInspector = {
         </ul>`;
     }
 
-    // 3. Local Audit Engine
+    // 3. Local Audit Engine + công thức tính điểm minh bạch
     let auditHtml = '<p class="text-slate-400 italic">Chưa chạy Audit cục bộ.</p>';
     if (audit && Array.isArray(audit.checks)) {
+      const sevW = (s) => s === 'critical' ? 3 : s === 'moderate' ? 2 : 1;
+      const stVal = (st) => st === 'pass' ? 1 : st === 'warn' ? 0.35 : st === 'fail' ? 0.1 : null;
+      const scored = audit.checks.filter(c => stVal(c.status) !== null);
+      let wSum = 0, wTot = 0;
+      scored.forEach(c => { const w = sevW(c.severity); wSum += stVal(c.status) * w; wTot += w; });
       const important = audit.checks.filter(c => c.status !== 'info');
       auditHtml = `
         <p class="mb-1">Điểm sẵn sàng cục bộ (độc lập với API): <b>${this._esc(audit.localScore)}/10</b></p>
+        <p class="mb-1.5 text-[10px] text-slate-500">Công thức: <code>Điểm = (Tổng(Trọng số × Hệ số đạt) / Tổng Trọng số) × 10</code> · Trọng số: critical=3, moderate=2, suggestion=1 · Hệ số: pass=1.0, warn=0.35, fail=0.1${wTot > 0 ? ` → <b>(${wSum.toFixed(2)} / ${wTot}) × 10 = ${this._esc(audit.localScore)}</b>` : ''}</p>
         <ul class="space-y-1">
           ${important.map(c => {
             const tone = c.status === 'pass' ? 'emerald' : c.status === 'warn' ? 'amber' : 'rose';
-            return `<li class="flex items-start gap-1.5">${this._badge(c.status.toUpperCase(), tone)}<span><b>${this._esc(c.title)}:</b> ${this._esc(c.evidence)}</span></li>`;
+            const w = sevW(c.severity);
+            const v = stVal(c.status);
+            const contrib = v !== null ? ` [trọng số ${w} × hệ số ${v} = ${(w * v).toFixed(2)}]` : '';
+            return `<li class="flex items-start gap-1.5">${this._badge(c.status.toUpperCase(), tone)}<span><b>${this._esc(c.title)}:</b> ${this._esc(c.evidence)}<span class="text-slate-400">${this._esc(contrib)}</span></span></li>`;
           }).join('')}
         </ul>`;
     }

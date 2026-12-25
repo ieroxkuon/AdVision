@@ -9,3 +9,7 @@ requirements.txt
 __pycache__/
 *.py
 *.pyc
+
+ml_pipeline/
+*.pt
+*.onnx

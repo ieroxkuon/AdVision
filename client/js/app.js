@@ -567,7 +567,7 @@ const AppController = {
   async _verifyAndSelfCorrect(responseText, img, { apiKey, systemPrompt } = {}) {
     const initial = this._verifyClaims(responseText, img);
     const selfCorrection = { triggered: false, beforeContradicted: 0, afterContradicted: 0 };
-    if (!initial || !initial.summary || initial.summary.contradicted === 0 || !apiKey && !AdvConfig._serverAiConfigured) {
+    if (!initial || !initial.summary || initial.summary.contradicted === 0 || (!apiKey && !AdvConfig._serverAiConfigured) || AdvConfig.isLocalModelEnabled()) {
       return { text: responseText, verification: initial, selfCorrection };
     }
 
@@ -635,32 +635,37 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
     return /(?:khoanh(?:\s+vùng)?|đánh dấu|chỉ ra (?:vị trí|vùng|chỗ)|vị trí (?:lỗi|cần sửa|cần cải thiện|cần chú ý)|vùng (?:nào )?(?:lỗi|cần sửa|cần cải thiện|cần chú ý)|ở đâu (?:lỗi|sai|cần sửa)|trên ảnh (?:ở )?đâu|xem (?:các )?vùng)/u.test(s);
   },
 
-  // Gọi mô hình YOLOv8n tự huấn luyện (Local / Tunnel) nếu người dùng bật trong Cài đặt
-  async _runLocalTrainedModelIfEnabled(img) {
-    if (!img || !img.base64 || !window.AdvConfig || !AdvConfig.isLocalModelEnabled || !AdvConfig.isLocalModelEnabled()) return null;
+  // Gọi mô hình YOLOv8n tự huấn luyện (Local / Tunnel) như một nguồn đầu vào
+  // thay thế hoàn toàn Cloud VLM API khi người dùng bật trong Cài đặt.
+  // Trả về cùng cấu trúc chuỗi (nhận xét + REGION hoặc JSON Rubric) như VLM.
+  async _callLocalTrainedModel(img, mode = 'overview', userText = '') {
     const baseUrl = AdvConfig.getLocalModelUrl();
-    try {
-      const resp = await fetch(`${baseUrl}/predict`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: img.base64, conf: 0.25 })
-      });
-      if (!resp.ok) return null;
-      const data = await resp.json();
-      img.localModelResult = data;
-      if (img.features && img.features.telemetry && typeof data.textPercent === 'number') {
-        img.features.telemetry.textDensity = {
-          ...(img.features.telemetry.textDensity || {}),
-          estimatedTextPercent: `${data.textPercent}%`,
-          passed: data.textPercent <= 20,
-          source: 'YOLOv8n-AdVision (self-trained)'
-        };
-      }
-      return data;
-    } catch (e) {
-      console.warn('[Local YOLOv8n] Không kết nối được server cục bộ:', e.message);
-      return null;
+    const resp = await fetch(`${baseUrl}/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: img.base64, mode, userText, conf: 0.25 })
+    });
+    if (!resp.ok) {
+      throw new Error(`Local Model HTTP ${resp.status}`);
     }
+    const data = await resp.json();
+    const meta = data.meta || {};
+    img.localModelResult = {
+      model: data.model || 'YOLOv8n-AdVision',
+      latencyMs: data.latencyMs || 0,
+      textPercent: meta.textPercent,
+      logoCount: (meta.logoBoxes || []).length,
+      underlayCount: (meta.underlayBoxes || []).length
+    };
+    if (img.features && img.features.telemetry && typeof meta.textPercent === 'number') {
+      img.features.telemetry.textDensity = {
+        ...(img.features.telemetry.textDensity || {}),
+        estimatedTextPercent: `${meta.textPercent}%`,
+        passed: meta.textPercent <= 20,
+        source: 'YOLOv8n-AdVision (self-trained)'
+      };
+    }
+    return data.result || '';
   },
 
   // Tách dòng REGION kỹ thuật khỏi văn bản hiển thị và lưu vùng lỗi vào ảnh
@@ -805,11 +810,19 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
 
     let apiResponse = '';
     try {
-      apiResponse = await this._callWithAdaptiveDelay(() => ApiService.chatNextTurn({
-        apiKey, text: followUpText, systemPrompt,
-        conversationHistory: this.state.conversationHistory,
-        activeImageData: this.state.activeImageData
-      }));
+      if (AdvConfig.isLocalModelEnabled() && this.state.activeImageData) {
+        apiResponse = await this._callLocalTrainedModel(
+          this.state.activeImageData,
+          topic === 'regions' ? 'regions' : 'chat',
+          displayUserText
+        );
+      } else {
+        apiResponse = await this._callWithAdaptiveDelay(() => ApiService.chatNextTurn({
+          apiKey, text: followUpText, systemPrompt,
+          conversationHistory: this.state.conversationHistory,
+          activeImageData: this.state.activeImageData
+        }));
+      }
     } catch (err) {
       UIController.hideTypingIndicator();
       this.showApiError(err.message, () => this.handleFollowUpTopic(topic, { ...options, alreadyShown: true }));
@@ -980,13 +993,17 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
 
     let rawResponse = '';
     try {
-      rawResponse = await this._callWithAdaptiveDelay(() => ApiService.analyzeImage({
-        apiKey,
-        base64: img.base64,
-        mimeType: img.mimeType,
-        prompt: scoringPrompt,
-        systemPrompt: "Bạn là hệ thống chấm điểm định lượng hình ảnh quảng cáo chuyên nghiệp. Chỉ xuất định dạng JSON thuần theo schema được yêu cầu."
-      }));
+      if (AdvConfig.isLocalModelEnabled()) {
+        rawResponse = await this._callLocalTrainedModel(img, 'rubric', displayPrompt);
+      } else {
+        rawResponse = await this._callWithAdaptiveDelay(() => ApiService.analyzeImage({
+          apiKey,
+          base64: img.base64,
+          mimeType: img.mimeType,
+          prompt: scoringPrompt,
+          systemPrompt: "Bạn là hệ thống chấm điểm định lượng hình ảnh quảng cáo chuyên nghiệp. Chỉ xuất định dạng JSON thuần theo schema được yêu cầu."
+        }));
+      }
     } catch (err) {
       UIController.hideTypingIndicator();
       this.showApiError(err.message, () => this.handleRubricScore({ alreadyShown: true, userText: displayPrompt }));
@@ -1509,9 +1526,6 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         const currentImg = sentImages[i];
         this.state.activeImageData = currentImg;
 
-        // Nếu bật mô hình YOLOv8n tự train (Local / Tunnel), chạy trước để đo chính xác chữ & logo
-        await this._runLocalTrainedModelIfEnabled(currentImg);
-
         // Audit cục bộ deterministic vẫn chạy NGẦM để lưu bằng chứng đo cho
         // báo cáo xuất (reportExporter) — KHÔNG hiển thị thẻ trong chat.
         if (window.LocalAuditEngine && currentImg.features) {
@@ -1543,13 +1557,17 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
         let apiResponse = "";
         try {
-          apiResponse = await this._callWithAdaptiveDelay(() => ApiService.analyzeImage({
-            apiKey,
-            base64: currentImg.base64,
-            mimeType: currentImg.mimeType,
-            prompt: userPromptText,
-            systemPrompt: imgSystemPrompt
-          }));
+          if (AdvConfig.isLocalModelEnabled()) {
+            apiResponse = await this._callLocalTrainedModel(currentImg, 'overview', text);
+          } else {
+            apiResponse = await this._callWithAdaptiveDelay(() => ApiService.analyzeImage({
+              apiKey,
+              base64: currentImg.base64,
+              mimeType: currentImg.mimeType,
+              prompt: userPromptText,
+              systemPrompt: imgSystemPrompt
+            }));
+          }
         } catch (err) {
           console.error("Lỗi Vision API:", err);
           UIController.hideTypingIndicator();

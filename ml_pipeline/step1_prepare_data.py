@@ -80,13 +80,13 @@ def process_row(row_obj: dict, split_out: str, idx: int):
     return {"w": int(w), "h": int(h), "counts": class_counts}
 
 
-def download_split(hf_split: str, out_split: str, target_count: int):
+def download_split(hf_split: str, out_split: str, target_count: int, start_offset: int = 0):
     os.makedirs(os.path.join(DATA_DIR, "images", out_split), exist_ok=True)
     os.makedirs(os.path.join(DATA_DIR, "labels", out_split), exist_ok=True)
 
     rows = []
     batch = 100
-    offset = 0
+    offset = start_offset
     while len(rows) < target_count:
         chunk = fetch_rows(hf_split, offset, min(batch, target_count - len(rows)))
         if not chunk:
@@ -117,8 +117,12 @@ def main():
 
     print("=== BƯỚC 1 & 2: THU THẬP & TIỀN XỬ LÝ DỮ LIỆU (CGL-DATASET) ===")
     eda = {}
-    for hf_s, out_s, n in [("train", "train", args.train), ("validation", "val", args.val), ("test", "test", args.test)]:
-        s = download_split(hf_s, out_s, n)
+    for hf_s, out_s, n, off in [
+        ("train", "train", args.train, 0),
+        ("validation", "val", args.val, 0),
+        ("validation", "test", args.test, args.val),
+    ]:
+        s = download_split(hf_s, out_s, n, off)
         eda[out_s] = {
             "images": s["images"],
             "instances": dict(s["classes"]),

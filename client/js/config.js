@@ -92,7 +92,7 @@ const AdvConfig = {
     return this._serverStatusPromise;
   },
 
-  // Tài khoản Admin được phép xem bảng kiểm tra Vòng vây API (ẩn hoàn toàn với user thường)
+  // Tài khoản Admin được phép xem chi tiết quy trình xử lý Agent (ẩn với user thường)
   ADMIN_EMAILS: ['imindinoteam@gmail.com'],
 
   isAdminUser() {

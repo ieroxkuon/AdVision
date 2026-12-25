@@ -1,6 +1,6 @@
 /**
  * =============================================================================
- * ADVISION AI - ADMIN AGENT PIPELINE INSPECTOR (VÒNG VÂY API)
+ * ADVISION AI - ADMIN AGENT PIPELINE INSPECTOR (QUY TRÌNH XỬ LÝ AGENT)
  * =============================================================================
  * Chỉ hiển thị cho tài khoản Admin (imindinoteam@gmail.com) dưới dạng thẻ
  * thu gọn (mặc định đóng, bấm để mở rộng). Người dùng thường không thấy thẻ này.
@@ -127,7 +127,7 @@ const AdminInspector = {
         <summary class="cursor-pointer select-none px-3 py-2 flex flex-wrap items-center justify-between gap-2 font-medium hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl">
           <span class="flex items-center gap-1.5">
             <i class="fa-solid fa-shield-halved text-claudeCoral"></i>
-            <b>Vòng vây API (Admin)</b>
+            <b>Quy trình xử lý Agent (Admin)</b>
             <span class="text-slate-500">· ${this._esc(auditScoreText)} · ${this._esc(ragCountText)} · ${this._esc(verifySummaryText)}</span>
           </span>
           <span class="flex items-center gap-1.5">${corrBadge}<span class="text-[10px] text-slate-400">Bấm mở chi tiết ▾</span></span>

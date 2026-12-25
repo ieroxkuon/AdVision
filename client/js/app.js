@@ -103,6 +103,10 @@ const AppController = {
     if (UIController.elements.inputApiKey) {
       UIController.elements.inputApiKey.value = key;
     }
+    const localUrlEl = document.getElementById('input-local-model-url');
+    const localChkEl = document.getElementById('chk-use-local-model');
+    if (localUrlEl) localUrlEl.value = AdvConfig.getLocalModelUrl();
+    if (localChkEl) localChkEl.checked = localStorage.getItem(AdvConfig.STORAGE_KEYS.USE_LOCAL_MODEL) === '1';
     UIController.updateApiStatusIndicator(AdvConfig.hasAiAccess());
     UIController.updateUserBadge(this.state.userName, this.state.userIndustry, this.state.userPlatform);
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
@@ -214,6 +218,16 @@ const AppController = {
           localStorage.setItem(AdvConfig.STORAGE_KEYS.API_KEY, key);
         } else {
           localStorage.removeItem(AdvConfig.STORAGE_KEYS.API_KEY);
+        }
+        const localUrlEl = document.getElementById('input-local-model-url');
+        const localChkEl = document.getElementById('chk-use-local-model');
+        if (localUrlEl) {
+          const u = localUrlEl.value.trim().replace(/\/+$/, '');
+          if (u) localStorage.setItem(AdvConfig.STORAGE_KEYS.LOCAL_MODEL_URL, u);
+          else localStorage.removeItem(AdvConfig.STORAGE_KEYS.LOCAL_MODEL_URL);
+        }
+        if (localChkEl) {
+          localStorage.setItem(AdvConfig.STORAGE_KEYS.USE_LOCAL_MODEL, localChkEl.checked ? '1' : '0');
         }
         if (apiModal) apiModal.classList.add('hidden');
         window.AppRouter.navigate('/', { replace: true });
@@ -619,6 +633,34 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
   _wantsRegionView(text = '') {
     const s = (text || '').normalize('NFC').toLowerCase();
     return /(?:khoanh(?:\s+vùng)?|đánh dấu|chỉ ra (?:vị trí|vùng|chỗ)|vị trí (?:lỗi|cần sửa|cần cải thiện|cần chú ý)|vùng (?:nào )?(?:lỗi|cần sửa|cần cải thiện|cần chú ý)|ở đâu (?:lỗi|sai|cần sửa)|trên ảnh (?:ở )?đâu|xem (?:các )?vùng)/u.test(s);
+  },
+
+  // Gọi mô hình YOLOv8n tự huấn luyện (Local / Tunnel) nếu người dùng bật trong Cài đặt
+  async _runLocalTrainedModelIfEnabled(img) {
+    if (!img || !img.base64 || !window.AdvConfig || !AdvConfig.isLocalModelEnabled || !AdvConfig.isLocalModelEnabled()) return null;
+    const baseUrl = AdvConfig.getLocalModelUrl();
+    try {
+      const resp = await fetch(`${baseUrl}/predict`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: img.base64, conf: 0.25 })
+      });
+      if (!resp.ok) return null;
+      const data = await resp.json();
+      img.localModelResult = data;
+      if (img.features && img.features.telemetry && typeof data.textPercent === 'number') {
+        img.features.telemetry.textDensity = {
+          ...(img.features.telemetry.textDensity || {}),
+          estimatedTextPercent: `${data.textPercent}%`,
+          passed: data.textPercent <= 20,
+          source: 'YOLOv8n-AdVision (self-trained)'
+        };
+      }
+      return data;
+    } catch (e) {
+      console.warn('[Local YOLOv8n] Không kết nối được server cục bộ:', e.message);
+      return null;
+    }
   },
 
   // Tách dòng REGION kỹ thuật khỏi văn bản hiển thị và lưu vùng lỗi vào ảnh
@@ -1466,6 +1508,9 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
       for (let i = 0; i < sentImages.length; i++) {
         const currentImg = sentImages[i];
         this.state.activeImageData = currentImg;
+
+        // Nếu bật mô hình YOLOv8n tự train (Local / Tunnel), chạy trước để đo chính xác chữ & logo
+        await this._runLocalTrainedModelIfEnabled(currentImg);
 
         // Audit cục bộ deterministic vẫn chạy NGẦM để lưu bằng chứng đo cho
         // báo cáo xuất (reportExporter) — KHÔNG hiển thị thẻ trong chat.

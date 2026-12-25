@@ -55,7 +55,17 @@ const AdvConfig = {
     GOOGLE_CLIENT_ID: 'ADVISION_GOOGLE_CLIENT_ID',
     USER_NAME: 'ADVISION_USER_NAME',
     USER_INDUSTRY: 'ADVISION_USER_INDUSTRY',
-    NAME_VARIATIONS: 'ADVISION_NAME_VARIATIONS'
+    NAME_VARIATIONS: 'ADVISION_NAME_VARIATIONS',
+    LOCAL_MODEL_URL: 'ADVISION_LOCAL_MODEL_URL',
+    USE_LOCAL_MODEL: 'ADVISION_USE_LOCAL_MODEL'
+  },
+
+  getLocalModelUrl() {
+    return (localStorage.getItem(this.STORAGE_KEYS.LOCAL_MODEL_URL) || '').trim().replace(/\/+$/, '');
+  },
+
+  isLocalModelEnabled() {
+    return localStorage.getItem(this.STORAGE_KEYS.USE_LOCAL_MODEL) === '1' && !!this.getLocalModelUrl();
   },
 
   getGoogleClientId() {

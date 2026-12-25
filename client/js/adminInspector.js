@@ -99,10 +99,18 @@ const AdminInspector = {
         </ul>`;
     }
 
-    // 4. API Telemetry
+    // 4. API Telemetry + Local Trained Model (nếu có)
+    const localModel = img && img.localModelResult ? img.localModelResult : null;
     let apiHtml = '<p class="text-slate-400 italic">Không ghi nhận log gọi API ở lượt này.</p>';
-    if (apiLog) {
-      apiHtml = `<p>Nhà cung cấp: <b>${this._esc(apiLog.provider || 'gemini')}</b> · Model: <b>${this._esc(apiLog.model || 'n/a')}</b> · Trạng thái: ${apiLog.cacheHit ? this._badge('CACHE HIT (0ms / 0 token)', 'emerald') : this._badge(`API CALL (${apiLog.latencyMs || 0}ms)`, 'blue')}</p>`;
+    if (apiLog || localModel) {
+      const parts = [];
+      if (localModel) {
+        parts.push(`<p>Mô hình tự train (YOLOv8n): ${this._badge(`BẬT (${localModel.latencyMs || 0}ms)`, 'emerald')} · Phát hiện: <b>${localModel.logoCount || 0} logo</b>, <b>${localModel.underlayCount || 0} khung nền/CTA</b>, mật độ chữ thật: <b>${localModel.textPercent}%</b></p>`);
+      }
+      if (apiLog) {
+        parts.push(`<p>Cloud VLM API: <b>${this._esc(apiLog.provider || 'gemini')}</b> · Model: <b>${this._esc(apiLog.model || 'n/a')}</b> · ${apiLog.cacheHit ? this._badge('CACHE HIT (0ms / 0 token)', 'emerald') : this._badge(`API CALL (${apiLog.latencyMs || 0}ms)`, 'blue')}</p>`);
+      }
+      apiHtml = parts.join('');
     }
 
     // 5. ClaimVerifier & Self-Correction

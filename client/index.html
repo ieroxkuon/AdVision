@@ -724,6 +724,14 @@
         <label for="input-api-key" class="block text-xs font-semibold text-claudeText dark:text-claudeDarkText mb-1.5">Mã API Key</label>
         <input type="password" id="input-api-key" placeholder="AIzaSy... hoặc sk-..." class="w-full text-xs font-mono px-3.5 py-2.5 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder bg-claudeSidebar dark:bg-claudeDarkSidebar text-claudeText dark:text-claudeDarkText outline-none focus:border-claudeCoral focus:ring-2 focus:ring-claudeCoral/10">
       </div>
+      <div class="pt-2 border-t border-claudeBorder dark:border-claudeDarkBorder space-y-2">
+        <label class="flex items-center gap-2 text-xs font-semibold text-claudeText dark:text-claudeDarkText cursor-pointer">
+          <input type="checkbox" id="chk-use-local-model" class="rounded border-claudeBorder text-claudeCoral focus:ring-claudeCoral">
+          <span>Bật mô hình tự huấn luyện (Local YOLOv8n)</span>
+        </label>
+        <input type="text" id="input-local-model-url" placeholder="http://localhost:8000 hoặc https://...trycloudflare.com" class="w-full text-xs font-mono px-3.5 py-2 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder bg-claudeSidebar dark:bg-claudeDarkSidebar text-claudeText dark:text-claudeDarkText outline-none focus:border-claudeCoral">
+        <p class="text-[11px] text-claudeMuted dark:text-claudeDarkMuted">Khi bật, hệ thống gọi server Python (<code>step4_serve.py</code>) trên máy cá nhân để đo mật độ chữ &amp; phát hiện Logo chính xác thay cho Sobel.</p>
+      </div>
       <div class="flex justify-end gap-2 pt-2">
         <button id="btn-save-key" class="px-4 py-2 rounded-xl bg-claudeCoral hover:bg-claudeCoralHover text-white font-semibold text-xs shadow-sm transition-all">Lưu cài đặt</button>
       </div>

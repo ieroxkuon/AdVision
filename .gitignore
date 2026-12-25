@@ -10,7 +10,6 @@ __pycache__/
 uploads/
 scripts/e2e_last_transcript.txt
 
-ml_pipeline/dataset/
-ml_pipeline/runs/
 *.pt
+!ml_pipeline/**/*.pt
 *.onnx

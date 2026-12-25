@@ -1,0 +1,32 @@
+{
+  "train": {
+    "images": 600,
+    "instances": {
+      "text": 1818,
+      "logo": 396,
+      "underlay": 687
+    },
+    "avg_width": 513.0,
+    "avg_height": 750.0
+  },
+  "val": {
+    "images": 150,
+    "instances": {
+      "logo": 92,
+      "text": 455,
+      "underlay": 168
+    },
+    "avg_width": 513.0,
+    "avg_height": 750.0
+  },
+  "test": {
+    "images": 100,
+    "instances": {
+      "logo": 56,
+      "text": 289,
+      "underlay": 100
+    },
+    "avg_width": 513.0,
+    "avg_height": 750.0
+  }
+}

@@ -1,0 +1,9 @@
+path: C:/Users/cuong/OneDrive/Documents/TN/ai_ad_image_analyzer/ml_pipeline/dataset
+train: images/train
+val: images/val
+test: images/test
+nc: 3
+names:
+- logo
+- text
+- underlay

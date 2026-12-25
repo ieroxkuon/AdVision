@@ -511,13 +511,24 @@ const AppController = {
   // Claim Verification sau phản hồi (tránh neo kết quả & giữ provenance rõ ràng).
   _buildVisionSystemPromptWithRag(callName, features = null, userQuery = '') {
     let ragContext = '';
+    this._lastRagMeta = null;
     if (window.RulesService && typeof window.RulesService.buildRagContext === 'function') {
-      ragContext = window.RulesService.buildRagContext({
+      const ctx = {
         features: features || (this.state.activeImageData ? this.state.activeImageData.features : null),
         userQuery,
         platform: this.state.userPlatform,
         campaignGoal: this.state.campaignGoal
-      });
+      };
+      ragContext = window.RulesService.buildRagContext(ctx);
+      try {
+        const plan = window.RulesService.planAnalysis(ctx);
+        const rules = window.RulesService.retrieveRelevantRules({ ...ctx, plan }, 4);
+        this._lastRagMeta = {
+          platform: this.state.userPlatform || '',
+          totalRules: (window.RulesService.rules || []).length,
+          rules
+        };
+      } catch (e) { }
     }
     return PersonaPrompt.getVisionSystemPrompt(
       callName, this.state.userIndustry, this.state.userPlatform, this.state.campaignGoal, ragContext
@@ -525,15 +536,83 @@ const AppController = {
   },
 
   // Claim Verification Layer: đối chiếu nhận xét định lượng của VLM với số đo
-  // cục bộ SAU khi nhận response — chạy ngầm để lưu bằng chứng cho báo cáo,
-  // KHÔNG render thẻ trong chat (chat giữ phong cách hội thoại thuần).
+  // cục bộ SAU khi nhận response — chạy ngầm để lưu bằng chứng cho báo cáo.
   _verifyClaims(responseText, img) {
-    if (!window.ClaimVerifier || !img || !img.features || !img.features.telemetry || !responseText) return;
+    if (!window.ClaimVerifier || !img || !img.features || !img.features.telemetry || !responseText) return null;
     const result = window.ClaimVerifier.verify(responseText, img.features, {
       platform: this.state.userPlatform,
       campaignGoal: this.state.campaignGoal
     });
     img.claimVerification = result;
+    return result;
+  },
+
+  // Hành động tự chủ của Agent (Self-Correction):
+  // Nếu ClaimVerifier phát hiện VLM nói mâu thuẫn với số đo thật & Sổ tay,
+  // tự động yêu cầu VLM hiệu chỉnh 1 lần trước khi trả kết quả cho người dùng.
+  async _verifyAndSelfCorrect(responseText, img, { apiKey, systemPrompt } = {}) {
+    const initial = this._verifyClaims(responseText, img);
+    const selfCorrection = { triggered: false, beforeContradicted: 0, afterContradicted: 0 };
+    if (!initial || !initial.summary || initial.summary.contradicted === 0 || !apiKey && !AdvConfig._serverAiConfigured) {
+      return { text: responseText, verification: initial, selfCorrection };
+    }
+
+    const contradicted = (initial.claims || []).filter(c => c.verdict === 'contradicted').slice(0, 4);
+    if (!contradicted.length) {
+      return { text: responseText, verification: initial, selfCorrection };
+    }
+
+    selfCorrection.triggered = true;
+    selfCorrection.beforeContradicted = initial.summary.contradicted;
+
+    const mismatchBlock = contradicted.map((c, idx) =>
+      `${idx + 1}. Nhận định vừa viết: "${c.sentence}" -> Mâu thuẫn với số đo thực tế & Sổ tay: ${c.detail}`
+    ).join('\n');
+
+    const fixInstruction = `[TỰ KIỂM CHỨNG AGENT - YÊU CẦU HIỆU CHỈNH]:
+Phản hồi vừa tạo có ${contradicted.length} điểm mâu thuẫn với số đo pixel thực tế từ Local CV và Sổ tay quy chuẩn:
+${mismatchBlock}
+
+Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
+- Sửa các điểm mâu thuẫn trên cho khớp đúng với số đo thực tế.
+- Giữ nguyên các nhận xét đúng còn lại và giữ giọng điệu tự nhiên của Hoàng An.
+- Không nhắc đến thông báo hệ thống này trong câu trả lời.`;
+
+    try {
+      const tempHistory = [...(this.state.conversationHistory || []), { role: 'model', text: responseText }];
+      const corrected = await this._callWithAdaptiveDelay(() => ApiService.chatNextTurn({
+        apiKey: apiKey || AdvConfig.getEffectiveApiKey(),
+        text: fixInstruction,
+        systemPrompt: systemPrompt || PersonaPrompt.getConversationalSystemPrompt(),
+        conversationHistory: tempHistory,
+        activeImageData: img
+      }));
+      if (corrected && corrected.trim()) {
+        const after = this._verifyClaims(corrected, img);
+        selfCorrection.afterContradicted = after && after.summary ? after.summary.contradicted : 0;
+        return { text: corrected, verification: after, selfCorrection };
+      }
+    } catch (e) {
+      console.warn('[Agent Self-Correction] Bỏ qua hiệu chỉnh do lỗi API:', e.message);
+    }
+
+    selfCorrection.afterContradicted = initial.summary.contradicted;
+    return { text: responseText, verification: initial, selfCorrection };
+  },
+
+  _renderAdminPipelineIfAllowed(img, verification, selfCorrection) {
+    if (!window.AdvConfig || !AdvConfig.isAdminUser || !AdvConfig.isAdminUser()) return;
+    if (!window.AdminInspector || !UIController.appendRawHtml) return;
+    const logs = (window.ApiService && ApiService.getTelemetryLogs) ? ApiService.getTelemetryLogs() : [];
+    const apiLog = logs.length ? logs[logs.length - 1] : null;
+    const html = window.AdminInspector.renderPipelineDrawer({
+      img,
+      ragMeta: this._lastRagMeta || null,
+      apiLog,
+      verification,
+      selfCorrection
+    });
+    if (html) UIController.appendRawHtml(html);
   },
 
   // Nhận diện ý định người dùng muốn xem khoanh vùng lỗi trực quan trên ảnh
@@ -698,15 +777,17 @@ const AppController = {
     UIController.hideTypingIndicator();
     apiResponse = this._applyChatRegions(apiResponse,
       this.state.sessionImages.length > 1 ? this.state.sessionImages.length : 1);
+    const verifiedFollowUp = await this._verifyAndSelfCorrect(apiResponse, this.state.activeImageData, { apiKey, systemPrompt });
+    apiResponse = verifiedFollowUp.text;
     this.state.conversationHistory.push({ role: 'user', text: displayUserText });
     this.state.conversationHistory.push({ role: 'model', text: apiResponse });
     this.state.conversationStage = 'deep_dive';
-    this._verifyClaims(apiResponse, this.state.activeImageData);
 
     const lines = apiResponse.split('\n')
       .map(l => UIController.sanitizeStrictRules(l)).filter(l => l.length > 0);
     await UIController.streamLines(lines, this.getNextActionsForTopic(topic));
     if (topic === 'regions') this._renderRegionBoards();
+    this._renderAdminPipelineIfAllowed(this.state.activeImageData, verifiedFollowUp.verification, verifiedFollowUp.selfCorrection);
 
     this._persistCurrentSession(topicLabels[topic] || topic);
   },
@@ -1466,7 +1547,8 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         const parsedImage = ComparisonContext.extractRegions(apiResponse, 1);
         apiResponse = parsedImage.text;
         currentImg.visualRegions = parsedImage.regions;
-        this._verifyClaims(apiResponse, currentImg);
+        const verifiedImg = await this._verifyAndSelfCorrect(apiResponse, currentImg, { apiKey, systemPrompt: imgSystemPrompt });
+        apiResponse = verifiedImg.text;
         const cleanUserTurnText = text || `Đã gửi hình ảnh quảng cáo (${currentImg.fileName || 'ảnh'}) để thẩm định.`;
         this.state.conversationHistory.push({ role: 'user', text: cleanUserTurnText });
         this.state.conversationHistory.push({ role: 'model', text: apiResponse });
@@ -1521,6 +1603,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
         }
 
         await UIController.streamLines(lines, quickActions);
+        this._renderAdminPipelineIfAllowed(currentImg, verifiedImg.verification, verifiedImg.selfCorrection);
         if (this._wantsRegionView(text)) this._renderRegionBoards();
         // Cập nhật giai đoạn sau khi hiển thị overview
         if (isLast) {
@@ -1647,6 +1730,13 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
       await UIController.streamLines(lines, nextActions);
       if (wantsRegions) this._renderRegionBoards();
+      if (this.state.activeImageData) {
+        this._renderAdminPipelineIfAllowed(
+          this.state.activeImageData,
+          this.state.activeImageData.claimVerification || null,
+          { triggered: false }
+        );
+      }
 
       // Cập nhật session vào Database sau mỗi lượt trao đổi
       try {

@@ -1,0 +1,147 @@
+/**
+ * =============================================================================
+ * ADVISION AI - ADMIN AGENT PIPELINE INSPECTOR (VÒNG VÂY API)
+ * =============================================================================
+ * Chỉ hiển thị cho tài khoản Admin (imindinoteam@gmail.com) dưới dạng thẻ
+ * thu gọn (mặc định đóng, bấm để mở rộng). Người dùng thường không thấy thẻ này.
+ * Minh bạch hóa 5 lớp tự xây dựng bao quanh VLM API:
+ *   1. Đo thị giác cục bộ (Local CV) & căn cứ
+ *   2. Lập kế hoạch & Truy xuất Sổ tay (Planner + Dynamic RAG)
+ *   3. Audit cục bộ độc lập (LocalAuditEngine)
+ *   4. Lớp gọi API, Cache & Dự phòng (ApiService Telemetry)
+ *   5. Kiểm chứng (ClaimVerifier) & Tự chủ sửa lỗi (Agent Self-Correction)
+ * =============================================================================
+ */
+
+const AdminInspector = {
+  _esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  },
+
+  _badge(text, tone = 'slate') {
+    const styles = {
+      emerald: 'background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;',
+      amber:   'background:#fffbeb;color:#b45309;border:1px solid #fde68a;',
+      rose:    'background:#fff1f2;color:#be123c;border:1px solid #fecdd3;',
+      blue:    'background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;',
+      slate:   'background:#f8fafc;color:#475569;border:1px solid #cbd5e1;'
+    };
+    return `<span style="${styles[tone] || styles.slate}padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap;">${this._esc(text)}</span>`;
+  },
+
+  renderPipelineDrawer(trace = {}) {
+    if (!window.AdvConfig || !AdvConfig.isAdminUser || !AdvConfig.isAdminUser()) return '';
+    const img = trace.img || null;
+    const features = img && img.features ? img.features : null;
+    const tel = features && features.telemetry ? features.telemetry : null;
+    const audit = img && img.localAudit ? img.localAudit : null;
+    const rag = trace.ragMeta || null;
+    const apiLog = trace.apiLog || null;
+    const verify = trace.verification || (img && img.claimVerification) || null;
+    const selfCorr = trace.selfCorrection || { triggered: false };
+
+    const auditScoreText = audit && audit.localScore != null ? `Audit ${audit.localScore}/10` : 'Audit n/a';
+    const ragCountText = rag && Array.isArray(rag.rules) ? `${rag.rules.length} quy chuẩn` : 'RAG 0';
+    const vSum = verify && verify.summary ? verify.summary : { checked: 0, confirmed: 0, contradicted: 0 };
+    const verifySummaryText = vSum.checked > 0
+      ? `Kiểm chứng ${vSum.confirmed} đúng / ${vSum.contradicted} mâu thuẫn`
+      : 'Chưa có claim định lượng';
+    const corrBadge = selfCorr.triggered
+      ? this._badge(`Agent đã tự sửa (${selfCorr.beforeContradicted}→${selfCorr.afterContradicted})`, 'blue')
+      : '';
+
+    // 1. Local CV
+    let localCvHtml = '<p class="text-slate-400 italic">Chưa có dữ liệu đo ảnh ở lượt này.</p>';
+    if (features && tel) {
+      const colors = Array.isArray(tel.palette) ? tel.palette.map(c => `${c.hex} (${c.ratio})`).join(', ') : 'n/a';
+      localCvHtml = `
+        <ul class="space-y-1">
+          <li><b>Kích thước & Tỷ lệ:</b> ${this._esc(features.dimensions || 'n/a')} (${this._esc(features.aspectRatio || 'n/a')}) — <i>đọc trực tiếp kích thước pixel để đối chiếu khung chuẩn kênh.</i></li>
+          <li><b>Bảng màu 60-30-10:</b> ${this._esc(colors)} — <i>gom cụm màu bằng K-Means trên Canvas.</i></li>
+          <li><b>Tương phản WCAG 2.1:</b> ${this._esc(tel.wcag?.contrastRatio || 'n/a')} (${tel.wcag?.wcagAA ? 'Đạt AA' : 'Chưa đạt'}) — <i>tính chênh lệch độ chói theo chuẩn W3C (≥ 4.5:1).</i></li>
+          <li><b>Mật độ chữ (Sobel 10×10):</b> ${this._esc(tel.textDensity?.estimatedTextPercent || 'n/a')} — <i>đo mật độ nét chữ đối chiếu ngưỡng tối đa 20% của Meta/Google Ads.</i></li>
+          <li><b>Tâm thu hút (Saliency 1/3):</b> ${this._esc(tel.saliency?.dominantZone || 'n/a')} (${tel.saliency?.followsRuleOfThirds ? 'Khớp 1/3' : 'Lệch 1/3'}) — <i>xác định vùng nổi bật nhất trong 2 giây đầu.</i></li>
+        </ul>`;
+    }
+
+    // 2. Planner & RAG
+    let ragHtml = '<p class="text-slate-400 italic">Không kích hoạt truy xuất quy chuẩn ở lượt này.</p>';
+    if (rag && Array.isArray(rag.rules) && rag.rules.length) {
+      ragHtml = `
+        <p class="mb-1 text-[10px] text-slate-500">Mục tiêu/Kênh: <b>${this._esc(rag.platform || 'Chưa rõ')}</b> · Truy xuất Top ${rag.rules.length}/${rag.totalRules || 34} quy chuẩn từ Sổ tay:</p>
+        <ul class="space-y-1">
+          ${rag.rules.map(r => `<li><b>[${this._esc(r.rule_id)}]</b> ${this._esc(r.title)} <span class="text-slate-500">(Ngưỡng: ${this._esc(r.threshold)})</span></li>`).join('')}
+        </ul>`;
+    }
+
+    // 3. Local Audit Engine
+    let auditHtml = '<p class="text-slate-400 italic">Chưa chạy Audit cục bộ.</p>';
+    if (audit && Array.isArray(audit.checks)) {
+      const important = audit.checks.filter(c => c.status !== 'info');
+      auditHtml = `
+        <p class="mb-1">Điểm sẵn sàng cục bộ (độc lập với API): <b>${this._esc(audit.localScore)}/10</b></p>
+        <ul class="space-y-1">
+          ${important.map(c => {
+            const tone = c.status === 'pass' ? 'emerald' : c.status === 'warn' ? 'amber' : 'rose';
+            return `<li class="flex items-start gap-1.5">${this._badge(c.status.toUpperCase(), tone)}<span><b>${this._esc(c.title)}:</b> ${this._esc(c.evidence)}</span></li>`;
+          }).join('')}
+        </ul>`;
+    }
+
+    // 4. API Telemetry
+    let apiHtml = '<p class="text-slate-400 italic">Không ghi nhận log gọi API ở lượt này.</p>';
+    if (apiLog) {
+      apiHtml = `<p>Nhà cung cấp: <b>${this._esc(apiLog.provider || 'gemini')}</b> · Model: <b>${this._esc(apiLog.model || 'n/a')}</b> · Trạng thái: ${apiLog.cacheHit ? this._badge('CACHE HIT (0ms / 0 token)', 'emerald') : this._badge(`API CALL (${apiLog.latencyMs || 0}ms)`, 'blue')}</p>`;
+    }
+
+    // 5. ClaimVerifier & Self-Correction
+    let verifyHtml = '<p class="text-slate-400 italic">Không có nhận định định lượng cần đối chiếu ở lượt này.</p>';
+    if (verify && Array.isArray(verify.claims) && verify.claims.length) {
+      verifyHtml = `
+        <ul class="space-y-1.5">
+          ${verify.claims.map(c => {
+            const tone = c.verdict === 'confirmed' ? 'emerald' : c.verdict === 'contradicted' ? 'rose' : 'slate';
+            const lbl = c.verdict === 'confirmed' ? 'KHỚP SỐ ĐO' : c.verdict === 'contradicted' ? 'MÂU THUẪN' : 'KHÔNG ĐO ĐƯỢC';
+            return `<li class="p-1.5 rounded bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+              <div class="flex items-center justify-between gap-2 mb-0.5">
+                <span class="font-semibold">${this._esc(c.metric)}</span>
+                ${this._badge(lbl, tone)}
+              </div>
+              <div><b>API nói:</b> “${this._esc(c.sentence)}”</div>
+              <div class="text-slate-600 dark:text-slate-300"><b>Thực tế đo & Sổ tay:</b> ${this._esc(c.detail)}</div>
+            </li>`;
+          }).join('')}
+        </ul>`;
+    }
+
+    const selfCorrHtml = selfCorr.triggered ? `
+      <div class="mt-2 p-2 rounded bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800">
+        <p class="font-bold text-blue-800 dark:text-blue-200">🤖 Hành động tự chủ của Agent (Self-Correction)</p>
+        <p class="mt-0.5">Phát hiện <b>${selfCorr.beforeContradicted}</b> nhận định mâu thuẫn với số đo thật → Agent đã tự động gửi lại số đo & quy chuẩn yêu cầu VLM hiệu chỉnh (còn <b>${selfCorr.afterContradicted}</b> mâu thuẫn sau khi sửa) trước khi hiển thị kết quả cuối.</p>
+      </div>` : '';
+
+    return `
+      <details class="admin-pipeline-drawer my-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-[#1e1e1b]/80 text-[11px] text-slate-700 dark:text-slate-200 max-w-2xl">
+        <summary class="cursor-pointer select-none px-3 py-2 flex flex-wrap items-center justify-between gap-2 font-medium hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl">
+          <span class="flex items-center gap-1.5">
+            <i class="fa-solid fa-shield-halved text-claudeCoral"></i>
+            <b>Vòng vây API (Admin)</b>
+            <span class="text-slate-500">· ${this._esc(auditScoreText)} · ${this._esc(ragCountText)} · ${this._esc(verifySummaryText)}</span>
+          </span>
+          <span class="flex items-center gap-1.5">${corrBadge}<span class="text-[10px] text-slate-400">Bấm mở chi tiết ▾</span></span>
+        </summary>
+        <div class="px-3 pb-3 pt-1 space-y-2.5 border-t border-slate-200 dark:border-slate-700">
+          <div><p class="font-bold uppercase text-[10px] text-slate-500 mb-1">1. Đo thị giác cục bộ (Local CV — 0 token)</p>${localCvHtml}</div>
+          <div><p class="font-bold uppercase text-[10px] text-slate-500 mb-1">2. Agent Planner & Sổ tay Quy chuẩn (Dynamic RAG)</p>${ragHtml}</div>
+          <div><p class="font-bold uppercase text-[10px] text-slate-500 mb-1">3. Audit cục bộ độc lập (LocalAuditEngine)</p>${auditHtml}</div>
+          <div><p class="font-bold uppercase text-[10px] text-slate-500 mb-1">4. Lớp gọi API & Bộ nhớ đệm (Adapter)</p>${apiHtml}</div>
+          <div><p class="font-bold uppercase text-[10px] text-slate-500 mb-1">5. Double-Check: API nói vs Số đo & Sổ tay (ClaimVerifier)</p>${verifyHtml}${selfCorrHtml}</div>
+        </div>
+      </details>`;
+  }
+};
+
+if (typeof window !== 'undefined') window.AdminInspector = AdminInspector;
+if (typeof module !== 'undefined' && module.exports) module.exports = AdminInspector;

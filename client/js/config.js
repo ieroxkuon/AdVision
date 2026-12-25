@@ -92,6 +92,20 @@ const AdvConfig = {
     return this._serverStatusPromise;
   },
 
+  // Tài khoản Admin được phép xem bảng kiểm tra Vòng vây API (ẩn hoàn toàn với user thường)
+  ADMIN_EMAILS: ['imindinoteam@gmail.com'],
+
+  isAdminUser() {
+    try {
+      const user = (window.SidebarController && window.SidebarController.getCurrentUser && window.SidebarController.getCurrentUser())
+        || (window.StorageService && window.StorageService.getCurrentUser && window.StorageService.getCurrentUser());
+      const email = String((user && user.email) || '').trim().toLowerCase();
+      return !!email && this.ADMIN_EMAILS.includes(email);
+    } catch (e) {
+      return false;
+    }
+  },
+
   // AI có sẵn sàng không: user tự nhập key HOẶC server env đã cấu hình
   hasAiAccess() {
     return !!this.getEffectiveApiKey() || this._serverAiConfigured;

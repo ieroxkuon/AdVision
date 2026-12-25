@@ -84,6 +84,21 @@ const ComparisonContext = {
     return { text: cleanText, regions };
   },
 
+  // YOLO metadata uses normalized xyxy. The overlay uses normalized xywh.
+  regionsFromDetections(detections = [], image = 1) {
+    const types = { text: 'text', logo: 'brand', underlay: 'other' };
+    const labels = { text: 'vùng chữ', logo: 'logo', underlay: 'khung nền' };
+    return (Array.isArray(detections) ? detections : []).flatMap(d => {
+      if (!d || !types[d.label] || !Array.isArray(d.box) || d.box.length !== 4 || !d.box.every(Number.isFinite)) return [];
+      const [x1, y1, x2, y2] = d.box;
+      if (x1 < 0 || y1 < 0 || x2 > 1 || y2 > 1 || x2 <= x1 || y2 <= y1) return [];
+      const confidence = Number.isFinite(d.confidence) ? ` (độ tin cậy ${Math.round(d.confidence * 100)}%)` : '';
+      return [{ image, type: types[d.label], box: [x1, y1, x2 - x1, y2 - y1],
+        issue: `Mô hình nhận diện ${labels[d.label]}${confidence}.`,
+        fix: 'Đối chiếu vùng nhận diện với ảnh gốc.' }];
+    });
+  },
+
   regionInstruction() {
     return 'Nếu xác định được vị trí lỗi cụ thể, cuối câu trả lời thêm tối đa 3 dòng riêng theo mẫu REGION {"image":1,"type":"contrast","box":[0.1,0.2,0.3,0.15],"issue":"Lý do","fix":"Cách sửa"}. ' +
       'image là số thứ tự ảnh bắt đầu từ 1; type là một trong: text (chữ), contrast (màu/tương phản), cta (nút kêu gọi), layout (bố cục), brand (thương hiệu/logo), other. ' +

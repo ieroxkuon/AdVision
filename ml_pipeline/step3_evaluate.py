@@ -21,7 +21,15 @@ def main():
 
     device = 0 if torch.cuda.is_available() else "cpu"
     model = YOLO(BEST_PT)
-    metrics = model.val(data=DATA_YAML, split="test", device=device, workers=2)
+    metrics = model.val(
+        data=DATA_YAML,
+        split="test",
+        device=device,
+        workers=2,
+        project=os.path.join(BASE_DIR, "runs"),
+        name="advision_yolo",
+        exist_ok=True,
+    )
 
     summary = {
         "model": "YOLOv8n (self-trained on CGL-Dataset)",

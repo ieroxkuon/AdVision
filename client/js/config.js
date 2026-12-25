@@ -60,12 +60,14 @@ const AdvConfig = {
     USE_LOCAL_MODEL: 'ADVISION_USE_LOCAL_MODEL'
   },
 
+  _publicLocalModelUrl: '',
+
   getLocalModelUrl() {
-    return (localStorage.getItem(this.STORAGE_KEYS.LOCAL_MODEL_URL) || '').trim().replace(/\/+$/, '');
+    return ((this.isAdminUser() && localStorage.getItem(this.STORAGE_KEYS.LOCAL_MODEL_URL)) || this._publicLocalModelUrl || '').trim().replace(/\/+$/, '');
   },
 
   isLocalModelEnabled() {
-    return localStorage.getItem(this.STORAGE_KEYS.USE_LOCAL_MODEL) === '1' && !!this.getLocalModelUrl();
+    return localStorage.getItem(this.STORAGE_KEYS.USE_LOCAL_MODEL) === '1';
   },
 
   getGoogleClientId() {
@@ -94,6 +96,7 @@ const AdvConfig = {
         const resp = await fetch('/api/health', { cache: 'no-store' });
         const json = await resp.json();
         this._serverAiConfigured = !!json.aiConfigured;
+        this._publicLocalModelUrl = typeof json.localModelUrl === 'string' ? json.localModelUrl : '';
       } catch (e) {
         this._serverAiConfigured = false;
       }

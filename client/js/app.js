@@ -106,7 +106,10 @@ const AppController = {
     const localUrlEl = document.getElementById('input-local-model-url');
     const localChkEl = document.getElementById('chk-use-local-model');
     if (localUrlEl) localUrlEl.value = AdvConfig.getLocalModelUrl();
+    const localAdvanced = document.getElementById('local-model-advanced');
+    if (localAdvanced) localAdvanced.classList.toggle('hidden', !AdvConfig.isAdminUser());
     if (localChkEl) localChkEl.checked = localStorage.getItem(AdvConfig.STORAGE_KEYS.USE_LOCAL_MODEL) === '1';
+    this._refreshLocalModelStatus();
     UIController.updateApiStatusIndicator(AdvConfig.hasAiAccess());
     UIController.updateUserBadge(this.state.userName, this.state.userIndustry, this.state.userPlatform);
     const callName = PersonaPrompt.getDynamicCallName(this.state.nameVariations, this.state.userName);
@@ -221,7 +224,7 @@ const AppController = {
         }
         const localUrlEl = document.getElementById('input-local-model-url');
         const localChkEl = document.getElementById('chk-use-local-model');
-        if (localUrlEl) {
+        if (localUrlEl && AdvConfig.isAdminUser()) {
           const u = localUrlEl.value.trim().replace(/\/+$/, '');
           if (u) localStorage.setItem(AdvConfig.STORAGE_KEYS.LOCAL_MODEL_URL, u);
           else localStorage.removeItem(AdvConfig.STORAGE_KEYS.LOCAL_MODEL_URL);
@@ -635,18 +638,50 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
     return /(?:khoanh(?:\s+vùng)?|đánh dấu|chỉ ra (?:vị trí|vùng|chỗ)|vị trí (?:lỗi|cần sửa|cần cải thiện|cần chú ý)|vùng (?:nào )?(?:lỗi|cần sửa|cần cải thiện|cần chú ý)|ở đâu (?:lỗi|sai|cần sửa)|trên ảnh (?:ở )?đâu|xem (?:các )?vùng)/u.test(s);
   },
 
+  async _refreshLocalModelStatus() {
+    const el = document.getElementById('local-model-status');
+    if (!el) return;
+    const enabled = AdvConfig.isLocalModelEnabled();
+    const url = AdvConfig.getLocalModelUrl();
+    const token = (this._localStatusToken || 0) + 1;
+    this._localStatusToken = token;
+    if (!enabled) { el.textContent = ''; return; }
+    if (!url) { el.textContent = 'Mô hình tự huấn luyện chưa được kết nối.'; return; }
+    el.textContent = 'Đang kiểm tra kết nối mô hình...';
+    try {
+      const res = await fetch(url + '/health', { signal: AbortSignal.timeout(5000), cache: 'no-store' });
+      const data = res.ok ? await res.json() : null;
+      if (this._localStatusToken === token) el.textContent = data && data.modelReady
+        ? 'Mô hình tự huấn luyện đang sẵn sàng.'
+        : 'Mô hình tự huấn luyện chưa sẵn sàng.';
+    } catch (_) {
+      if (this._localStatusToken === token) el.textContent = 'Mô hình tự huấn luyện chưa kết nối được.';
+    }
+  },
+
+  _localModelUnavailableMessage() {
+    return 'Mô hình tự huấn luyện hiện chưa kết nối được. Hãy kiểm tra máy chạy mô hình và địa chỉ kết nối, hoặc tắt chế độ này trong Cài đặt để dùng chế độ thông thường.';
+  },
+
   // Gọi mô hình YOLOv8n tự huấn luyện (Local / Tunnel) như một nguồn đầu vào
   // thay thế hoàn toàn Cloud VLM API khi người dùng bật trong Cài đặt.
   // Trả về cùng cấu trúc chuỗi (nhận xét + REGION hoặc JSON Rubric) như VLM.
   async _callLocalTrainedModel(img, mode = 'overview', userText = '') {
     const baseUrl = AdvConfig.getLocalModelUrl();
-    const resp = await fetch(`${baseUrl}/analyze`, {
+    if (!baseUrl) throw new Error(this._localModelUnavailableMessage());
+    let resp;
+    try {
+      resp = await fetch(`${baseUrl}/analyze`, {
       method: 'POST',
+      signal: AbortSignal.timeout(30000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ image: img.base64, mode, userText, conf: 0.25 })
-    });
+      });
+    } catch (_) {
+      throw new Error(this._localModelUnavailableMessage());
+    }
     if (!resp.ok) {
-      throw new Error(`Local Model HTTP ${resp.status}`);
+      throw new Error(this._localModelUnavailableMessage());
     }
     const data = await resp.json();
     const meta = data.meta || {};
@@ -655,7 +690,8 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
       latencyMs: data.latencyMs || 0,
       textPercent: meta.textPercent,
       logoCount: (meta.logoBoxes || []).length,
-      underlayCount: (meta.underlayBoxes || []).length
+      underlayCount: (meta.underlayBoxes || []).length,
+      detections: Array.isArray(meta.detections) ? meta.detections : []
     };
     if (img.features && img.features.telemetry && typeof meta.textPercent === 'number') {
       img.features.telemetry.textDensity = {
@@ -664,6 +700,14 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
         passed: meta.textPercent <= 20,
         source: 'YOLOv8n-AdVision (self-trained)'
       };
+    }
+    if (mode === 'regions') {
+      const regions = ComparisonContext.regionsFromDetections(img.localModelResult.detections);
+      const lines = regions.map(r => 'REGION ' + JSON.stringify(r));
+      return [
+        regions.length ? 'Các thành phần mô hình phát hiện trên ảnh:' : 'Mô hình chưa phát hiện được thành phần phù hợp.',
+        ...lines
+      ].join('\n');
     }
     return data.result || '';
   },
@@ -810,6 +854,11 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
 
     let apiResponse = '';
     try {
+      if (AdvConfig.isLocalModelEnabled() && topic !== 'regions') {
+        UIController.hideTypingIndicator();
+        await UIController.streamLines(['Mô hình tự huấn luyện hiện chỉ hỗ trợ nhận diện và khoanh vùng thành phần ảnh.']);
+        return;
+      }
       if (AdvConfig.isLocalModelEnabled() && this.state.activeImageData) {
         apiResponse = await this._callLocalTrainedModel(
           this.state.activeImageData,
@@ -825,6 +874,10 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
       }
     } catch (err) {
       UIController.hideTypingIndicator();
+      if (AdvConfig.isLocalModelEnabled()) {
+        await UIController.streamLines([this._localModelUnavailableMessage()]);
+        return;
+      }
       this.showApiError(err.message, () => this.handleFollowUpTopic(topic, { ...options, alreadyShown: true }));
       return;
     }
@@ -901,6 +954,10 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
 
   // Vòng 5: Xử lý hướng dẫn fix cụ thể (CTA màu, typography, layout, thông số kênh)
   async handleActionableFix(actionType, { alreadyShown = false } = {}) {
+    if (AdvConfig.isLocalModelEnabled()) {
+      await UIController.streamLines(['Chế độ tự huấn luyện chưa tạo được hướng dẫn chỉnh sửa theo ngữ cảnh. Bạn có thể xem vị trí thành phần ảnh đã phát hiện.']);
+      return;
+    }
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
 
@@ -959,6 +1016,10 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
   // RUBRIC CHẤM ĐIỂM ĐỊNH LƯỢNG 6 TIÊU CHÍ (COMPOUND AI SYSTEM)
   // ===========================================================================
   async handleRubricScore({ alreadyShown = false, userText = '' } = {}) {
+    if (AdvConfig.isLocalModelEnabled()) {
+      await UIController.streamLines(['Mô hình hiện chỉ nhận diện thành phần ảnh nên chưa đủ căn cứ chấm điểm quảng cáo theo 6 tiêu chí.']);
+      return;
+    }
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
 
@@ -1006,6 +1067,10 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
       }
     } catch (err) {
       UIController.hideTypingIndicator();
+      if (AdvConfig.isLocalModelEnabled()) {
+        await UIController.streamLines([this._localModelUnavailableMessage()]);
+        return;
+      }
       this.showApiError(err.message, () => this.handleRubricScore({ alreadyShown: true, userText: displayPrompt }));
       return;
     }
@@ -1082,6 +1147,29 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
     if (!alreadyShown) UIController.appendUserMessage(userText || 'So sánh hai ảnh', []);
     UIController.showTypingIndicator('Đang so sánh các ảnh...');
 
+    // YOLO phát hiện từng ảnh, không tự so sánh ngữ nghĩa hai ảnh.
+    if (AdvConfig.isLocalModelEnabled()) {
+      try {
+        for (const img of imgs) await this._callLocalTrainedModel(img, 'overview', userText);
+        const lines = ['So sánh thành phần do mô hình phát hiện:'];
+        imgs.forEach((img, i) => {
+          const m = img.localModelResult;
+          lines.push(`Ảnh ${String.fromCharCode(65 + i)}: vùng chữ ước tính ${m.textPercent}%, ${m.logoCount} vùng logo, ${m.underlayCount} khung nền.`);
+        });
+        lines.push('Các số liệu phụ thuộc độ chính xác phát hiện và chưa đủ để kết luận ảnh nào hiệu quả quảng cáo hơn.');
+        const answer = lines.join('\n');
+        this.state.conversationHistory.push({ role: 'user', text: userText || 'So sánh hai ảnh' });
+        this.state.conversationHistory.push({ role: 'model', text: answer });
+        UIController.hideTypingIndicator();
+        await UIController.streamLines(lines);
+        this._persistCurrentSession(userText || 'So sánh hai ảnh');
+      } catch (_) {
+        UIController.hideTypingIndicator();
+        await UIController.streamLines([this._localModelUnavailableMessage()]);
+      }
+      return;
+    }
+
     // Kiến trúc Claim Verification: KHÔNG inject số đo cục bộ vào prompt —
     // VLM so sánh trực tiếp trên ảnh; telemetry chỉ dùng cho UI/report/verify sau phản hồi.
     const promptText = `Hãy so sánh ${imgs.length} hình ảnh quảng cáo theo đúng thứ tự.
@@ -1153,6 +1241,10 @@ ${ComparisonContext.regionInstruction()}`;
   // TỔNG HỢP VÀ XUẤT BÁO CÁO THẨM ĐỊNH THỊ GIÁC QUA HỘI THOẠI
   // ===========================================================================
   async handleConversationalReport({ imageOnly = false } = {}) {
+    if (AdvConfig.isLocalModelEnabled()) {
+      await UIController.streamLines(['Chế độ tự huấn luyện chưa hỗ trợ báo cáo đánh giá ngữ nghĩa. Bạn vẫn có thể xuất dữ liệu kiểm tra hiện có.']);
+      return;
+    }
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
 
@@ -1573,6 +1665,10 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
           UIController.hideTypingIndicator();
           const retryImg = currentImg;
           const retryText = text;
+          if (AdvConfig.isLocalModelEnabled()) {
+            await UIController.streamLines([this._localModelUnavailableMessage()]);
+            return;
+          }
           this.showApiError(err.message, async () => {
             // Retry: gửi lại chính ảnh đó
             UIController.showTypingIndicator();
@@ -1697,6 +1793,10 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     }
 
     // BƯỚC 4: HỘI THOẠI ĐA LƯỢT (MULTI-TURN CHAT)
+    if (text && AdvConfig.isLocalModelEnabled()) {
+      await UIController.streamLines(['Mô hình tự huấn luyện hiện chỉ phát hiện thành phần ảnh, chưa hỗ trợ hội thoại tự do. Bạn có thể gửi ảnh để xem kết quả phát hiện hoặc tắt chế độ này trong Cài đặt.']);
+      return;
+    }
     if (text) {
       UIController.showTypingIndicator();
 

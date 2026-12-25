@@ -177,7 +177,7 @@ def analyze(req: AnalyzeRequest):
     if text_pct > 20 and out["textBoxes"]:
         b = max(out["textBoxes"], key=lambda x: x["areaPercent"])
         region_lines.append(
-            f'REGION {{"image":1,"type":"text","box":{json.dumps(b["box"])},"issue":"Vùng chữ chiếm diện tích lớn (tổng {text_pct}%, vượt ngưỡng 20%).","fix":"Rút gọn câu chữ hoặc giảm cỡ chữ phụ để tạo khoảng thở."}}'
+            f'REGION {{"image":1,"type":"text","box":{json.dumps([b["box"][0], b["box"][1], round(b["box"][2] - b["box"][0], 4), round(b["box"][3] - b["box"][1], 4)])},"issue":"Vùng chữ chiếm diện tích lớn (tổng {text_pct}%, vượt ngưỡng 20%).","fix":"Rút gọn câu chữ hoặc giảm cỡ chữ phụ để tạo khoảng thở."}}'
         )
     if n_logo == 0:
         region_lines.append(
@@ -186,7 +186,7 @@ def analyze(req: AnalyzeRequest):
     elif out["logoBoxes"]:
         b = out["logoBoxes"][0]
         region_lines.append(
-            f'REGION {{"image":1,"type":"brand","box":{json.dumps(b["box"])},"issue":"Vị trí logo được mô hình YOLOv8n nhận diện (độ tin cậy {b["confidence"]}).","fix":"Kiểm tra độ tách biệt màu của logo so với nền xung quanh."}}'
+            f'REGION {{"image":1,"type":"brand","box":{json.dumps([b["box"][0], b["box"][1], round(b["box"][2] - b["box"][0], 4), round(b["box"][3] - b["box"][1], 4)])},"issue":"Vị trí logo được mô hình YOLOv8n nhận diện (độ tin cậy {b["confidence"]}).","fix":"Kiểm tra độ tách biệt màu của logo so với nền xung quanh."}}'
         )
     if n_under == 0:
         region_lines.append(

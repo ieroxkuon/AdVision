@@ -19,6 +19,8 @@ router.get('/', (req, res) => {
     // Client dùng cờ này để biết server đã cấu hình sẵn AI key (env) hay chưa —
     // không trả về giá trị key, chỉ boolean.
     aiConfigured: !!(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY),
+    // Public browser-accessible URL only. Never put credentials in this value.
+    localModelUrl: (process.env.LOCAL_MODEL_PUBLIC_URL || '').trim().replace(/\/+$/, ''),
     timestamp: new Date().toISOString(),
   });
 });

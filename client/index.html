@@ -729,8 +729,11 @@
           <input type="checkbox" id="chk-use-local-model" class="rounded border-claudeBorder text-claudeCoral focus:ring-claudeCoral">
           <span>Bật mô hình tự huấn luyện (Local YOLOv8n)</span>
         </label>
+        <div id="local-model-advanced" class="hidden space-y-2"><label for="input-local-model-url" class="text-xs font-semibold">Địa chỉ mô hình (quản trị)</label>
         <input type="text" id="input-local-model-url" placeholder="http://localhost:8000 hoặc https://...trycloudflare.com" class="w-full text-xs font-mono px-3.5 py-2 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder bg-claudeSidebar dark:bg-claudeDarkSidebar text-claudeText dark:text-claudeDarkText outline-none focus:border-claudeCoral">
-        <p class="text-[11px] text-claudeMuted dark:text-claudeDarkMuted">Khi bật, hệ thống gọi server Python (<code>step4_serve.py</code>) trên máy cá nhân để đo mật độ chữ &amp; phát hiện Logo chính xác thay cho Sobel.</p>
+        </div>
+        <p class="text-[11px] text-claudeMuted dark:text-claudeDarkMuted">Chế độ thử nghiệm nhận diện vùng chữ, logo và khung nền. Cần có máy chạy mô hình đang kết nối. Hội thoại và đánh giá ngữ nghĩa có thể không khả dụng.</p>
+        <p id="local-model-status" role="status" class="text-[11px] text-claudeMuted dark:text-claudeDarkMuted"></p>
       </div>
       <div class="flex justify-end gap-2 pt-2">
         <button id="btn-save-key" class="px-4 py-2 rounded-xl bg-claudeCoral hover:bg-claudeCoralHover text-white font-semibold text-xs shadow-sm transition-all">Lưu cài đặt</button>

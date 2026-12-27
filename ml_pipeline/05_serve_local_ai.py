@@ -255,14 +255,19 @@ def _smart_optimize_bgr(img_bgr: np.ndarray, det: dict, target_ratio: Optional[s
         out = np.clip(cv2.addWeighted(out.astype(np.float32), 0.65, wb, 0.35, 0), 0, 255).astype(np.uint8)
         actions.append("Cân bằng trắng nhẹ (Gray-World blend) khử ám màu")
 
-    # 3. CLAHE on LAB L-channel
+    before_metrics = _image_metrics(img_bgr)
+    pre_wcag = before_metrics["wcagProxy"]
+
+    # 3. Adaptive CLAHE on LAB L-channel (lighter on already high-contrast ads)
     lab = cv2.cvtColor(out, cv2.COLOR_BGR2LAB)
     l_ch, a_ch, b_ch = cv2.split(lab)
-    clahe = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8))
+    clip = 2.1 if pre_wcag < 5.5 else (1.6 if pre_wcag < 8.0 else 1.15)
+    blend_eq = 0.55 if pre_wcag < 5.5 else (0.38 if pre_wcag < 8.0 else 0.22)
+    clahe = cv2.createCLAHE(clipLimit=clip, tileGridSize=(8, 8))
     l_eq = clahe.apply(l_ch)
-    l_blend = cv2.addWeighted(l_ch, 0.50, l_eq, 0.50, 0)
+    l_blend = cv2.addWeighted(l_ch, 1.0 - blend_eq, l_eq, blend_eq, 0)
     out = cv2.cvtColor(cv2.merge([l_blend, a_ch, b_ch]), cv2.COLOR_LAB2BGR)
-    actions.append("Cân bằng tương phản thích nghi CLAHE trên kênh L (không gian LAB)")
+    actions.append(f"Cân bằng tương phản thích nghi CLAHE (clip={clip}, kênh L)")
 
     # 4. Adaptive HSV saturation
     hsv = cv2.cvtColor(out, cv2.COLOR_BGR2HSV).astype(np.float32)
@@ -274,12 +279,13 @@ def _smart_optimize_bgr(img_bgr: np.ndarray, det: dict, target_ratio: Optional[s
         actions.append(f"Tăng độ tươi màu thích nghi (+{int(round((sat_gain - 1) * 100))}% Saturation)")
 
     # 5. Mild bilateral denoise + unsharp mask
-    denoised = cv2.bilateralFilter(out, d=5, sigmaColor=24, sigmaSpace=24)
+    denoised = cv2.bilateralFilter(out, d=5, sigmaColor=22, sigmaSpace=22)
     blur = cv2.GaussianBlur(denoised, (0, 0), sigmaX=1.15)
-    out = cv2.addWeighted(denoised, 1.26, blur, -0.26, 0)
+    out = cv2.addWeighted(denoised, 1.28, blur, -0.28, 0)
+    sharp_base = out.copy()
     actions.append("Khử nhiễu bảo toàn biên (Bilateral) và tăng nét (Unsharp Mask)")
 
-    # 6. Layout-aware focus & text legibility mask
+    # 6. Layout-aware focus & text legibility mask (adaptive dim avoids crushing contrast)
     h, w = out.shape[:2]
     protect_boxes = (det.get("textBoxes") or []) + (det.get("logoBoxes") or []) + (det.get("underlayBoxes") or [])
     if protect_boxes:
@@ -292,10 +298,18 @@ def _smart_optimize_bgr(img_bgr: np.ndarray, det: dict, target_ratio: Optional[s
         soft_mask = cv2.GaussianBlur(mask, (0, 0), sigmaX=max(12, min(w, h) * 0.03))
         soft_mask = np.clip(soft_mask, 0.0, 1.0)[..., None]
         f_out = out.astype(np.float32)
-        dimmed = f_out * 0.88
-        boosted = np.clip((f_out - 128.0) * 1.05 + 128.0, 0, 255)
+        dim_factor = 0.91 if pre_wcag < 6.0 else 0.96
+        dimmed = f_out * dim_factor
+        boost_gain = 1.08 if pre_wcag < 6.5 else 1.04
+        boosted = np.clip((f_out - 128.0) * boost_gain + 128.0, 0, 255)
         out = np.clip(boosted * soft_mask + dimmed * (1.0 - soft_mask), 0, 255).astype(np.uint8)
-        actions.append(f"Tăng độ nổi bật cho {len(protect_boxes)} vùng chữ/logo/CTA do mô hình phát hiện")
+        # Metric guard: avoid degrading contrast on already high-contrast ads
+        after_mask = _image_metrics(out)
+        if after_mask["wcagProxy"] < pre_wcag - 0.15:
+            out = cv2.addWeighted(sharp_base, 0.70, img_bgr, 0.30, 0)
+            actions.append("Bảo vệ độ tương phản gốc (giảm cường độ mặt nạ vùng nền)")
+        else:
+            actions.append(f"Tăng độ nổi bật cho {len(protect_boxes)} vùng chữ/logo/CTA do mô hình phát hiện")
 
     # 7. Smart Safe-Crop
     ratio_map = {"1:1": 1.0, "4:5": 0.8, "9:16": 9.0 / 16.0, "16:9": 16.0 / 9.0}

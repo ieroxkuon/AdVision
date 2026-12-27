@@ -46,10 +46,10 @@ const UIController = {
   _streamSeq: 0,
 
   // Cấu hình tốc độ phản hồi & hiển thị chữ tự nhiên (Adaptive Delay & Streaming Speed)
-  DEFAULT_MIN_THINK_MS: 1400,   // Thời gian "suy nghĩ" tối thiểu — giữ nhịp tự nhiên kể cả khi không gọi API
-  DEFAULT_STREAM_START_MS: 550, // Nhịp dừng ngắn trước khi bắt đầu viết — giống agent đang soạn câu trả lời
-  DEFAULT_WORD_DELAY: 27,       // Tốc độ gõ từng từ (ms/từ) — ngang nhịp ChatGPT, dễ theo dõi
-  DEFAULT_LINE_PAUSE_MS: 85,    // Khoảng nghỉ nhẹ giữa các đoạn/dòng
+  DEFAULT_MIN_THINK_MS: 550,    // Thời gian "suy nghĩ" tối thiểu — giữ nhịp tự nhiên, không gây chờ lâu
+  DEFAULT_STREAM_START_MS: 220, // Nhịp dừng ngắn trước khi bắt đầu viết
+  DEFAULT_WORD_DELAY: 12,       // Tốc độ gõ từng từ (ms/từ) — mượt, dễ đọc, nhanh gấp đôi trước
+  DEFAULT_LINE_PAUSE_MS: 40,    // Khoảng nghỉ nhẹ giữa các đoạn/dòng
 
   /**
    * Độ trễ thích ứng (Adaptive Delay):

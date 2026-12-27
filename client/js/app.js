@@ -138,22 +138,29 @@ const AppController = {
 
   // Lời chào mở đầu (đa dạng ngẫu nhiên tự nhiên + Adaptive Delay)
   async playInitialGreeting() {
-    UIController.cancelActiveStream?.();
-    UIController.elements.chatContainer.innerHTML = '';
-    UIController.showTypingIndicator();
-    await UIController.waitAdaptiveDelay(0, 800);
-    UIController.hideTypingIndicator();
-    const knownName = this.state.userName && !/^(food|quán ăn|đồ ăn|shop|fb)$/i.test(this.state.userName) ? this.state.userName : '';
-    const greetingLines = (window.PersonaPrompt && PersonaPrompt.getInitialGreetingLines)
-      ? PersonaPrompt.getInitialGreetingLines(knownName)
-      : [
-          knownName ? `Chào ${knownName}, mình là Hoàng An.` : "Chào bạn, mình là Hoàng An.",
-          "Mình là chuyên gia thẩm định hình ảnh quảng cáo, đánh giá tổng thể, chỉ ra điểm cần cải thiện và gợi ý cách chỉnh sửa cụ thể.",
-          "Bạn gửi ảnh cần thẩm định hoặc hỏi mình bất cứ điều gì về thiết kế quảng cáo nhé."
-        ];
-    await UIController.streamLines(greetingLines);
-    // Lưu lời chào vào lịch sử để phiên chat luôn đầy đủ từ đầu
-    this.state.conversationHistory.push({ role: 'model', text: greetingLines.join('\n') });
+    this._isGreetingStreaming = true;
+    try {
+      UIController.cancelActiveStream?.();
+      UIController.elements.chatContainer.innerHTML = '';
+      UIController.showTypingIndicator();
+      await UIController.waitAdaptiveDelay(0, 280);
+      if (!this._isGreetingStreaming) return;
+      UIController.hideTypingIndicator();
+      const knownName = this.state.userName && !/^(food|quán ăn|đồ ăn|shop|fb)$/i.test(this.state.userName) ? this.state.userName : '';
+      const greetingLines = (window.PersonaPrompt && PersonaPrompt.getInitialGreetingLines)
+        ? PersonaPrompt.getInitialGreetingLines(knownName)
+        : [
+            knownName ? `Chào ${knownName}, mình là Hoàng An.` : "Chào bạn, mình là Hoàng An.",
+            "Mình là chuyên gia thẩm định hình ảnh quảng cáo, đánh giá tổng thể, chỉ ra điểm cần cải thiện và gợi ý cách chỉnh sửa cụ thể.",
+            "Bạn gửi ảnh cần thẩm định hoặc hỏi mình bất cứ điều gì về thiết kế quảng cáo nhé."
+          ];
+      await UIController.streamLines(greetingLines);
+      if (!this._isGreetingStreaming) return;
+      // Lưu lời chào vào lịch sử để phiên chat luôn đầy đủ từ đầu
+      this.state.conversationHistory.push({ role: 'model', text: greetingLines.join('\n') });
+    } finally {
+      this._isGreetingStreaming = false;
+    }
 
     // Hiển thị gợi ý cài đặt API Key nếu chưa có nguồn AI nào (user key hoặc server env)
     await AdvConfig.refreshServerStatus();
@@ -1512,7 +1519,13 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
   // Xử lý gửi tin nhắn người dùng
   async handleChatSubmit() {
-    if (UIController.isAiTyping || this.state.viewOnly) return;
+    if (this.state.viewOnly) return;
+    if (this._isGreetingStreaming) {
+      this._isGreetingStreaming = false;
+      UIController.cancelActiveStream?.();
+    } else if (UIController.isAiTyping) {
+      return;
+    }
 
     const chatInput = UIController.elements.chatInput;
     const text = chatInput.value.trim();
@@ -1852,6 +1865,10 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     if (text && AdvConfig.isLocalModelEnabled()) {
       if (this._wantsRegionView(text) && this.state.activeImageData) {
         await this.handleFollowUpTopic('regions', { alreadyShown: true, userText: text });
+        return;
+      }
+      if (/chấm\s*điểm|rubric|cho\s*điểm/i.test(text) && this.state.activeImageData) {
+        await this.handleRubricScore({ alreadyShown: true, userText: text });
         return;
       }
       await UIController.streamLines(['Mô hình tự huấn luyện hỗ trợ phát hiện thành phần, chấm điểm Rubric, khoanh vùng lỗi và tối ưu ảnh trực tiếp. Với hội thoại tự do, bạn tắt chế độ này trong Cài đặt để dùng Cloud VLM API.']);

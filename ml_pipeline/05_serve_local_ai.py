@@ -1,21 +1,14 @@
 """
-BƯỚC 5: LOCAL AI INFERENCE & SMART OPTIMIZATION SERVER (FASTAPI)
-================================================================
-Chạy tại máy cá nhân (cổng 8000), không deploy lên Vercel.
-Có thể mở ra Internet qua Cloudflare Tunnel (cloudflared) khi demo online trên Vercel.
+Local AI inference and layout-aware image optimization server (FastAPI).
+Runs on the local machine (port 8000) and can be exposed via Cloudflare Tunnel
+when connecting from the Vercel frontend.
 
-Tích hợp 2 mô hình tự huấn luyện:
-  1. Detector:   YOLOv8s (ưu tiên) / YOLOv8n (fallback) — logo, text, underlay
-  2. Classifier: EfficientNet-B0 (ưu tiên) / MobileNetV3-Small (fallback) — 3 lớp mật độ chữ
-
-Endpoint:
-  - GET  /health   : Trạng thái server & 2 mô hình
-  - POST /detect   : Tọa độ bounding box + mật độ chữ thật (union mask)
-  - POST /classify : Phân loại mật độ chữ 3 lớp + xác suất softmax
-  - POST /optimize : Tối ưu ảnh THÔNG MINH dẫn hướng bởi bounding box (CLAHE, làm nổi
-                     vùng chữ/logo, tăng độ nét Unsharp Mask, Smart Safe-Crop giữ nguyên logo/text)
-                     và trả chỉ số đo Before / After thực tế.
-  - POST /analyze  : Đầu ra tương thích 100% với AdVision Web App (overview / rubric / regions / chat)
+Endpoints:
+  GET  /health   - Server and model readiness status
+  POST /detect   - Bounding boxes (logo, text, underlay) + union-mask text density
+  POST /classify - 3-class layout/text density classification with softmax probabilities
+  POST /optimize - Layout-aware image optimization guided by detector boxes + Before/After metrics
+  POST /analyze  - AdVision-compatible analysis output (overview / rubric / regions)
 """
 
 import base64
@@ -38,24 +31,38 @@ from ultralytics import YOLO
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 RUNS_DIR = os.path.join(BASE_DIR, "runs")
+EDA_JSON = os.path.join(BASE_DIR, "dataset", "eda_summary.json")
 
 DET_CANDIDATES = [
     ("YOLOv8s-AdVision", os.path.join(RUNS_DIR, "detector_yolov8s_ft", "weights", "best.pt")),
     ("YOLOv8n-AdVision", os.path.join(RUNS_DIR, "detector_yolov8n_ft", "weights", "best.pt")),
+    ("YOLO26s-AdVision", os.path.join(RUNS_DIR, "detector_yolo26s_ft", "weights", "best.pt")),
+    ("YOLO26n-AdVision", os.path.join(RUNS_DIR, "detector_yolo26n_ft", "weights", "best.pt")),
+    ("YOLO11s-AdVision", os.path.join(RUNS_DIR, "detector_yolo11s_ft", "weights", "best.pt")),
 ]
 CLF_CANDIDATES = [
+    ("EfficientNetV2-S", os.path.join(RUNS_DIR, "classifier_efficientnet_v2_s", "best_classifier.pt")),
+    ("ConvNeXt-Tiny", os.path.join(RUNS_DIR, "classifier_convnext_tiny", "best_classifier.pt")),
     ("EfficientNet-B0", os.path.join(RUNS_DIR, "classifier_efficientnet_b0", "best_classifier.pt")),
     ("MobileNetV3-Small", os.path.join(RUNS_DIR, "classifier_mobilenet_v3_small", "best_classifier.pt")),
-    ("MobileNetV3-Small", os.path.join(RUNS_DIR, "classifier_mobilenetv3", "best_classifier.pt")),
 ]
 
-CNN_LABELS_VI = {
-    "thoang_it_chu": "Thoáng / Ít chữ (≤12%)",
-    "can_bang": "Cân bằng (12–25%)",
-    "day_nhieu_chu": "Dày / Nhiều chữ (>25%)",
-}
+def _load_default_labels():
+    classes = ["thap_toi_gian", "trung_binh_can_bang", "cao_nhieu_chu"]
+    labels_vi = ["Thấp / Tối giản (≤7.8%)", "Trung bình / Cân bằng (7.8–10.4%)", "Cao / Nhiều chữ (>10.4%)"]
+    if os.path.exists(EDA_JSON):
+        try:
+            with open(EDA_JSON, "r", encoding="utf-8") as f:
+                eda = json.load(f)
+            classes = eda.get("cnn_classes", classes)
+            labels_vi = eda.get("cnn_labels_vi", labels_vi)
+        except Exception:
+            pass
+    return classes, {c: v for c, v in zip(classes, labels_vi)}
 
-app = FastAPI(title="AdVision Local Trained AI Server", version="3.0.0")
+_default_classes, CNN_LABELS_VI = _load_default_labels()
+
+app = FastAPI(title="AdVision Local AI Server", version="4.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -66,7 +73,7 @@ app.add_middleware(
 _device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 _det_model, _det_name = None, ""
 _clf_model, _clf_name = None, ""
-_clf_classes = ["thoang_it_chu", "can_bang", "day_nhieu_chu"]
+_clf_classes = list(_default_classes)
 _clf_tf = transforms.Compose([
     transforms.Resize((224, 224)),
     transforms.ToTensor(),
@@ -102,22 +109,39 @@ def get_detector():
     return _det_model, _det_name
 
 
+def _build_classifier_arch(arch: str, num_classes: int):
+    if arch == "efficientnet_v2_s":
+        m = models.efficientnet_v2_s(weights=None)
+        m.classifier[1] = nn.Linear(m.classifier[1].in_features, num_classes)
+        return m
+    if arch == "convnext_tiny":
+        m = models.convnext_tiny(weights=None)
+        m.classifier[2] = nn.Linear(m.classifier[2].in_features, num_classes)
+        return m
+    if arch == "efficientnet_b0":
+        m = models.efficientnet_b0(weights=None)
+        m.classifier[1] = nn.Linear(m.classifier[1].in_features, num_classes)
+        return m
+    m = models.mobilenet_v3_small(weights=None)
+    m.classifier[3] = nn.Linear(m.classifier[3].in_features, num_classes)
+    return m
+
+
 def get_classifier():
     global _clf_model, _clf_name, _clf_classes
     if _clf_model is None:
         for name, path in CLF_CANDIDATES:
             if os.path.exists(path):
                 ckpt = torch.load(path, map_location=_device, weights_only=True)
-                arch = ckpt.get("model_arch", "efficientnet_b0")
-                if arch == "efficientnet_b0":
-                    model = models.efficientnet_b0(weights=None)
-                    model.classifier[1] = nn.Linear(model.classifier[1].in_features, ckpt.get("num_classes", 3))
-                else:
-                    model = models.mobilenet_v3_small(weights=None)
-                    model.classifier[3] = nn.Linear(model.classifier[3].in_features, ckpt.get("num_classes", 3))
+                arch = ckpt.get("model_arch", "efficientnet_v2_s")
+                num_classes = ckpt.get("num_classes", 3)
+                model = _build_classifier_arch(arch, num_classes)
                 model.load_state_dict(ckpt["state_dict"])
                 model.to(_device).eval()
                 _clf_classes = ckpt.get("class_names", _clf_classes)
+                if ckpt.get("labels_vi"):
+                    for c, v in zip(_clf_classes, ckpt["labels_vi"]):
+                        CNN_LABELS_VI[c] = v
                 _clf_model = model
                 _clf_name = name
                 break
@@ -125,60 +149,137 @@ def get_classifier():
 
 
 def _image_metrics(img_bgr: np.ndarray) -> dict:
-    """Đo các chỉ số khách quan của ảnh (Before/After optimization)."""
     gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+    hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
     sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     brightness = float(np.mean(gray))
     contrast_std = float(np.std(gray))
-    # Ước lượng WCAG giữa percentile 10% (tối) và 90% (sáng)
+    sat_mean = float(np.mean(hsv[:, :, 1]))
     p10 = float(np.percentile(gray, 10)) / 255.0
     p90 = float(np.percentile(gray, 90)) / 255.0
-    def _lin(v): return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
+    def _lin(v):
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
     l1, l2 = _lin(p90), _lin(p10)
     wcag_proxy = (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
     return {
         "brightness": round(brightness, 1),
         "contrastStd": round(contrast_std, 1),
         "sharpness": round(sharpness, 1),
+        "saturationMean": round(sat_mean, 1),
         "wcagProxy": round(wcag_proxy, 2),
     }
 
 
+def _find_best_crop_window(w: int, h: int, target_ratio: float, boxes: list) -> tuple:
+    """Sliding-window safe crop maximizing preserved weighted area of logo/text/underlay."""
+    cur_r = w / float(h)
+    if cur_r > target_ratio:
+        crop_w, crop_h = int(round(h * target_ratio)), h
+        max_x = max(0, w - crop_w)
+        candidates = [(int(x), 0) for x in np.linspace(0, max_x, 25)] if max_x > 0 else [(0, 0)]
+    else:
+        crop_w, crop_h = w, int(round(w / target_ratio))
+        max_y = max(0, h - crop_h)
+        candidates = [(0, int(y)) for y in np.linspace(0, max_y, 25)] if max_y > 0 else [(0, 0)]
+
+    if not boxes:
+        cx, cy = (w - crop_w) // 2, (h - crop_h) // 2
+        return cx, cy, cx + crop_w, cy + crop_h
+
+    weight_map = {"logo": 2.2, "text": 1.6, "underlay": 1.0}
+    best_score = -1.0
+    best_xy = ((w - crop_w) // 2, (h - crop_h) // 2)
+    center_x, center_y = (w - crop_w) * 0.5, (h - crop_h) * 0.5
+
+    for x0, y0 in candidates:
+        x1, y1 = x0 + crop_w, y0 + crop_h
+        score = 0.0
+        for b in boxes:
+            bx1, by1, bx2, by2 = b["box"][0] * w, b["box"][1] * h, b["box"][2] * w, b["box"][3] * h
+            ix = max(0.0, min(x1, bx2) - max(x0, bx1))
+            iy = max(0.0, min(y1, by2) - max(y0, by1))
+            area = max(1.0, (bx2 - bx1) * (by2 - by1))
+            cov = (ix * iy) / area
+            wt = weight_map.get(b.get("label"), 1.0)
+            score += wt * cov * area
+        # Tie-breaker toward balanced center framing
+        dist_penalty = 0.0005 * (abs(x0 - center_x) + abs(y0 - center_y))
+        score -= dist_penalty
+        if score > best_score:
+            best_score = score
+            best_xy = (x0, y0)
+
+    bx, by = best_xy
+    return bx, by, bx + crop_w, by + crop_h
+
+
 def _smart_optimize_bgr(img_bgr: np.ndarray, det: dict, target_ratio: Optional[str] = None) -> tuple:
     """
-    Pipeline tối ưu ảnh quảng cáo dẫn hướng bởi bounding box từ detector tự huấn luyện:
-      1. Cân bằng tương phản cục bộ CLAHE trên kênh L (không gian LAB) — giữ nguyên sắc màu.
-      2. Tăng nhẹ độ nét sản phẩm (Unsharp Masking có kiểm soát).
-      3. Tăng nhẹ độ rực màu (Saturation +8% trong HSV) cho ảnh thương mại bắt mắt.
-      4. Nếu có vùng `text` được phát hiện → tạo mặt nạ mềm giảm nhẹ độ chói nền ngoài chữ
-         để vùng chữ và logo nổi bật rõ hơn mà không che khuất sản phẩm.
-      5. Nếu người dùng chọn tỷ lệ đích (1:1 / 4:5 / 9:16) → Smart Safe-Crop bảo vệ
-         tối đa các box logo & text không bị cắt mất.
+    Layout-aware optimization pipeline guided by trained detector bounding boxes:
+      1. Adaptive exposure correction (gamma) only when under/over-exposed.
+      2. Mild Gray-World white balance blend if a strong color cast is detected.
+      3. CLAHE local contrast enhancement on LAB L-channel (hue-preserving).
+      4. Adaptive HSV saturation enhancement (avoids clipping vivid ads).
+      5. Mild edge-preserving bilateral denoise + controlled Unsharp Mask.
+      6. Soft layout-aware focus mask guided by detected text/logo/underlay boxes.
+      7. Sliding-window Smart Safe-Crop when target_ratio is specified.
     """
     actions = []
     out = img_bgr.copy()
+    gray0 = cv2.cvtColor(out, cv2.COLOR_BGR2GRAY)
+    mean_l = float(np.mean(gray0))
 
-    # 1. CLAHE on LAB L-channel
+    # 1. Adaptive gamma exposure correction
+    if mean_l < 98.0:
+        gamma = float(np.clip(np.log(120.0 / 255.0) / np.log(max(mean_l, 25.0) / 255.0), 0.72, 0.92))
+        lut = np.array([((i / 255.0) ** gamma) * 255 for i in range(256)], dtype=np.uint8)
+        out = cv2.LUT(out, lut)
+        actions.append(f"Tự động bù sáng Gamma (γ={gamma:.2f}) cho vùng ảnh thiếu sáng")
+    elif mean_l > 195.0:
+        gamma = float(np.clip(np.log(170.0 / 255.0) / np.log(min(mean_l, 240.0) / 255.0), 1.08, 1.32))
+        lut = np.array([((i / 255.0) ** gamma) * 255 for i in range(256)], dtype=np.uint8)
+        out = cv2.LUT(out, lut)
+        actions.append(f"Tự động giảm chói Gamma (γ={gamma:.2f}) để giữ chi tiết vùng sáng")
+
+    # 2. Mild Gray-World white balance only if channels strongly diverge
+    b_m, g_m, r_m = [float(np.mean(out[:, :, i])) for i in range(3)]
+    avg_m = (b_m + g_m + r_m) / 3.0
+    max_dev = max(abs(b_m - avg_m), abs(g_m - avg_m), abs(r_m - avg_m)) / max(1.0, avg_m)
+    if max_dev > 0.14:
+        wb = out.astype(np.float32)
+        for idx, ch_m in enumerate((b_m, g_m, r_m)):
+            scale = np.clip(avg_m / max(1.0, ch_m), 0.88, 1.12)
+            wb[:, :, idx] *= scale
+        out = np.clip(cv2.addWeighted(out.astype(np.float32), 0.65, wb, 0.35, 0), 0, 255).astype(np.uint8)
+        actions.append("Cân bằng trắng nhẹ (Gray-World blend) khử ám màu")
+
+    # 3. CLAHE on LAB L-channel
     lab = cv2.cvtColor(out, cv2.COLOR_BGR2LAB)
     l_ch, a_ch, b_ch = cv2.split(lab)
     clahe = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8))
     l_eq = clahe.apply(l_ch)
-    l_blend = cv2.addWeighted(l_ch, 0.55, l_eq, 0.45, 0)
+    l_blend = cv2.addWeighted(l_ch, 0.50, l_eq, 0.50, 0)
     out = cv2.cvtColor(cv2.merge([l_blend, a_ch, b_ch]), cv2.COLOR_LAB2BGR)
-    actions.append("Cân bằng tương phản thích nghi CLAHE (không gian LAB)")
+    actions.append("Cân bằng tương phản thích nghi CLAHE trên kênh L (không gian LAB)")
 
-    # 2. Gentle saturation lift in HSV
+    # 4. Adaptive HSV saturation
     hsv = cv2.cvtColor(out, cv2.COLOR_BGR2HSV).astype(np.float32)
-    hsv[:, :, 1] = np.clip(hsv[:, :, 1] * 1.08, 0, 255)
-    out = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
-    actions.append("Tăng nhẹ độ tươi màu thương mại (+8% Saturation)")
+    sat_mean = float(np.mean(hsv[:, :, 1]))
+    sat_gain = 1.12 if sat_mean < 85 else (1.07 if sat_mean < 130 else 1.02)
+    if sat_gain > 1.02:
+        hsv[:, :, 1] = np.clip(hsv[:, :, 1] * sat_gain, 0, 255)
+        out = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
+        actions.append(f"Tăng độ tươi màu thích nghi (+{int(round((sat_gain - 1) * 100))}% Saturation)")
 
-    # 3. Mild unsharp mask
-    blur = cv2.GaussianBlur(out, (0, 0), sigmaX=1.2)
-    out = cv2.addWeighted(out, 1.22, blur, -0.22, 0)
-    actions.append("Làm sắc nét biên cạnh sản phẩm (Unsharp Mask)")
+    # 5. Mild bilateral denoise + unsharp mask
+    denoised = cv2.bilateralFilter(out, d=5, sigmaColor=24, sigmaSpace=24)
+    blur = cv2.GaussianBlur(denoised, (0, 0), sigmaX=1.15)
+    out = cv2.addWeighted(denoised, 1.26, blur, -0.26, 0)
+    actions.append("Khử nhiễu bảo toàn biên (Bilateral) và tăng nét (Unsharp Mask)")
 
-    # 4. Layout-aware focus & text legibility boost (guided by trained YOLOv8 boxes)
+    # 6. Layout-aware focus & text legibility mask
     h, w = out.shape[:2]
     protect_boxes = (det.get("textBoxes") or []) + (det.get("logoBoxes") or []) + (det.get("underlayBoxes") or [])
     if protect_boxes:
@@ -190,28 +291,21 @@ def _smart_optimize_bgr(img_bgr: np.ndarray, det: dict, target_ratio: Optional[s
             mask[py1:py2, px1:px2] = 1.0
         soft_mask = cv2.GaussianBlur(mask, (0, 0), sigmaX=max(12, min(w, h) * 0.03))
         soft_mask = np.clip(soft_mask, 0.0, 1.0)[..., None]
-        dimmed = (out.astype(np.float32) * 0.90).astype(np.float32)
-        out = np.clip(out.astype(np.float32) * (0.25 + 0.75 * soft_mask) + dimmed * (0.75 * (1.0 - soft_mask)), 0, 255).astype(np.uint8)
-        actions.append(f"Làm nổi {len(protect_boxes)} vùng chữ/logo/CTA do mô hình phát hiện (giảm nhẹ nền xung quanh)")
+        f_out = out.astype(np.float32)
+        dimmed = f_out * 0.88
+        boosted = np.clip((f_out - 128.0) * 1.05 + 128.0, 0, 255)
+        out = np.clip(boosted * soft_mask + dimmed * (1.0 - soft_mask), 0, 255).astype(np.uint8)
+        actions.append(f"Tăng độ nổi bật cho {len(protect_boxes)} vùng chữ/logo/CTA do mô hình phát hiện")
 
-    # 5. Smart Safe-Crop nếu có target_ratio
+    # 7. Smart Safe-Crop
     ratio_map = {"1:1": 1.0, "4:5": 0.8, "9:16": 9.0 / 16.0, "16:9": 16.0 / 9.0}
     if target_ratio in ratio_map:
         tr = ratio_map[target_ratio]
         cur_r = w / float(h)
         if abs(cur_r - tr) > 0.04:
-            if cur_r > tr:
-                new_w = int(round(h * tr))
-                # Căn tâm vùng cắt theo trung tâm các box logo/text
-                cx = int(np.mean([(b["box"][0] + b["box"][2]) * 0.5 * w for b in protect_boxes])) if protect_boxes else w // 2
-                x1 = max(0, min(w - new_w, cx - new_w // 2))
-                out = out[:, x1:x1 + new_w]
-            else:
-                new_h = int(round(w / tr))
-                cy = int(np.mean([(b["box"][1] + b["box"][3]) * 0.5 * h for b in protect_boxes])) if protect_boxes else h // 2
-                y1 = max(0, min(h - new_h, cy - new_h // 2))
-                out = out[y1:y1 + new_h, :]
-            actions.append(f"Smart Safe-Crop về tỷ lệ {target_ratio} bảo vệ vùng logo & chữ")
+            x1, y1, x2, y2 = _find_best_crop_window(w, h, tr, protect_boxes)
+            out = out[y1:y2, x1:x2]
+            actions.append(f"Smart Safe-Crop về tỷ lệ {target_ratio} (tối đa hóa vùng logo & chữ được giữ lại)")
 
     return out, actions
 
@@ -312,6 +406,7 @@ def health():
     return {
         "status": "ok",
         "device": str(_device),
+        "modelReady": det_ready,
         "detectorReady": det_ready,
         "classifierReady": clf_ready,
         "models": {"detector": det_name, "classifier": clf_name},
@@ -371,7 +466,7 @@ def analyze(req: AnalyzeRequest):
         text_score = 8.5 if text_pct <= 12 else (7.5 if text_pct <= 20 else (5.5 if text_pct <= 30 else 4.0))
         brand_score = 7.5 if n_logo >= 1 else 3.5
         cta_score = 7.0 if n_under >= 1 else 4.5
-        layout_score = 7.5 if (clf and clf["className"] == "thoang_it_chu") else (6.5 if (clf and clf["className"] == "can_bang") else 4.5)
+        layout_score = 7.5 if (clf and clf["classId"] == 0) else (6.5 if (clf and clf["classId"] == 1) else 4.5)
         total = round(6.5 * 0.2 + 6.0 * 0.2 + text_score * 0.15 + layout_score * 0.15 + brand_score * 0.15 + cta_score * 0.15, 2)
         clf_note = f"{clf['labelVi']} ({int(clf['confidence']*100)}%)" if clf else "Chưa nạp"
         rubric_json = {

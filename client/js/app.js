@@ -1863,15 +1863,20 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
     // BƯỚC 4: HỘI THOẠI ĐA LƯỢT (MULTI-TURN CHAT)
     if (text && AdvConfig.isLocalModelEnabled()) {
-      if (this._wantsRegionView(text) && this.state.activeImageData) {
+      const norm = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+      if ((this._wantsRegionView(text) || /khoanh\s*vung|vi\s*tri\s*loi|loi\s*o\s*dau|chi\s*(?:ra\s*)?loi/.test(norm)) && this.state.activeImageData) {
         await this.handleFollowUpTopic('regions', { alreadyShown: true, userText: text });
         return;
       }
-      if (/chấm\s*điểm|rubric|cho\s*điểm/i.test(text) && this.state.activeImageData) {
+      if (/cham\s*diem|rubric|cho\s*diem|may\s*diem/.test(norm) && this.state.activeImageData) {
         await this.handleRubricScore({ alreadyShown: true, userText: text });
         return;
       }
-      await UIController.streamLines(['Mô hình tự huấn luyện hỗ trợ phát hiện thành phần, chấm điểm Rubric, khoanh vùng lỗi và tối ưu ảnh trực tiếp. Với hội thoại tự do, bạn tắt chế độ này trong Cài đặt để dùng Cloud VLM API.']);
+      if (/toi\s*uu|optimize|cat\s*khung|safe[\s-]*crop|\b(1:1|4:5|9:16|16:9)\b/.test(norm) && this.state.activeImageData) {
+        await this.handleOptimizationLoop(text);
+        return;
+      }
+      await UIController.streamLines(['Mô hình tự huấn luyện hỗ trợ phát hiện thành phần, chấm điểm Rubric, khoanh vùng lỗi và tối ưu ảnh trực tiếp (kể cả gõ không dấu). Với hội thoại tự do ngoài các tác vụ này, bạn tắt chế độ này trong Cài đặt để dùng Cloud VLM API.']);
       return;
     }
     if (text) {

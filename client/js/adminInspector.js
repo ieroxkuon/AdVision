@@ -105,7 +105,10 @@ const AdminInspector = {
     if (apiLog || localModel) {
       const parts = [];
       if (localModel) {
-        parts.push(`<p>Mô hình tự train (YOLOv8n): ${this._badge(`BẬT (${localModel.latencyMs || 0}ms)`, 'emerald')} · Phát hiện: <b>${localModel.logoCount || 0} logo</b>, <b>${localModel.underlayCount || 0} khung nền/CTA</b>, mật độ chữ thật: <b>${localModel.textPercent}%</b></p>`);
+        const clfInfo = localModel.classification
+          ? ` · CNN: <b>${this._esc(localModel.classification.labelVi)}</b> (${Math.round((localModel.classification.confidence || 0) * 100)}%)`
+          : '';
+        parts.push(`<p>${this._esc(localModel.model || 'Local AI')}: ${this._badge(`${localModel.latencyMs || 0}ms`, 'emerald')} · <b>${localModel.logoCount || 0} logo</b>, <b>${localModel.underlayCount || 0} underlay</b>, chữ: <b>${localModel.textPercent}%</b>${clfInfo}</p>`);
       }
       if (apiLog) {
         parts.push(`<p>Cloud VLM API: <b>${this._esc(apiLog.provider || 'gemini')}</b> · Model: <b>${this._esc(apiLog.model || 'n/a')}</b> · ${apiLog.cacheHit ? this._badge('CACHE HIT (0ms / 0 token)', 'emerald') : this._badge(`API CALL (${apiLog.latencyMs || 0}ms)`, 'blue')}</p>`);

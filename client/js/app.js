@@ -686,19 +686,20 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
     const data = await resp.json();
     const meta = data.meta || {};
     img.localModelResult = {
-      model: data.model || 'YOLOv8n-AdVision',
+      model: data.model || 'YOLOv8s-AdVision',
       latencyMs: data.latencyMs || 0,
       textPercent: meta.textPercent,
       logoCount: (meta.logoBoxes || []).length,
       underlayCount: (meta.underlayBoxes || []).length,
-      detections: Array.isArray(meta.detections) ? meta.detections : []
+      detections: Array.isArray(meta.detections) ? meta.detections : [],
+      classification: meta.classification || null
     };
     if (img.features && img.features.telemetry && typeof meta.textPercent === 'number') {
       img.features.telemetry.textDensity = {
         ...(img.features.telemetry.textDensity || {}),
         estimatedTextPercent: `${meta.textPercent}%`,
         passed: meta.textPercent <= 20,
-        source: 'YOLOv8n-AdVision (self-trained)'
+        source: data.model || 'YOLOv8s-AdVision'
       };
     }
     if (mode === 'regions') {
@@ -1347,6 +1348,65 @@ Văn phong rõ ràng, tự nhiên, tập trung vào giải pháp thực tế.`;
     else if (lower.includes('sáng')) mode = 'brightness';
 
     let optResult = null;
+    const useLocalOpt = AdvConfig.isLocalModelEnabled && AdvConfig.isLocalModelEnabled() && AdvConfig.getLocalModelUrl();
+    if (useLocalOpt && img.base64) {
+      const targetRatio = (lower.includes('9:16') || lower.includes('tiktok')) ? '9:16'
+        : (lower.includes('4:5') ? '4:5' : ((lower.includes('1:1') || lower.includes('vuông') || lower.includes('cắt')) ? '1:1' : null));
+      try {
+        const resp = await fetch(`${AdvConfig.getLocalModelUrl()}/optimize`, {
+          method: 'POST',
+          signal: AbortSignal.timeout(30000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: img.base64, targetRatio, conf: 0.25 })
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.optimizedImage) {
+            const b = data.beforeMetrics || {};
+            const a = data.afterMetrics || {};
+            const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const html = `
+              <div class="my-3 p-3.5 rounded-2xl bg-white dark:bg-[#20201D] border border-claudeBorder dark:border-claudeDarkBorder shadow-sm max-w-2xl text-xs space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-claudeText dark:text-claudeDarkText">Kết quả tối ưu hình ảnh (Trước / Sau)</span>
+                  <span class="text-[11px] text-claudeMuted">${esc(data.dimensionsAfter || '')} · ${esc(data.latencyMs || 0)}ms</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <p class="text-[10px] font-semibold text-claudeMuted mb-1">Ảnh gốc</p>
+                    <img src="${esc(img.dataUrl)}" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 object-contain max-h-60 bg-slate-50">
+                  </div>
+                  <div>
+                    <p class="text-[10px] font-semibold text-emerald-600 mb-1">Sau tối ưu</p>
+                    <img src="${esc(data.optimizedImage)}" class="w-full rounded-xl border border-emerald-300 dark:border-emerald-700 object-contain max-h-60 bg-slate-50">
+                  </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-[11px] bg-slate-50 dark:bg-slate-800/50 rounded-xl p-2">
+                  <div><b>Tương phản:</b> ${b.wcagProxy ?? 'n/a'}:1 → ${a.wcagProxy ?? 'n/a'}:1</div>
+                  <div><b>Độ nét:</b> ${b.sharpness ?? 'n/a'} → ${a.sharpness ?? 'n/a'}</div>
+                  <div><b>Độ sáng:</b> ${b.brightness ?? 'n/a'} → ${a.brightness ?? 'n/a'}</div>
+                </div>
+                <ul class="list-disc pl-4 space-y-0.5 text-[11px] text-claudeMuted">${(data.actions || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+                <a href="${esc(data.optimizedImage)}" download="advision-optimized.jpg" class="inline-block px-3 py-1.5 rounded-lg bg-claudeCoral text-white font-semibold text-[11px]">Tải ảnh đã tối ưu</a>
+              </div>`;
+            if (UIController.appendRawHtml) UIController.appendRawHtml(html);
+            UIController.hideTypingIndicator();
+            const summaryLines = [
+              `Đã tối ưu xong hình ảnh dựa trên vùng bố cục phát hiện được (${(data.actions || []).length} bước xử lý).`,
+              `Độ tương phản ước lượng: ${b.wcagProxy ?? 'n/a'}:1 sang ${a.wcagProxy ?? 'n/a'}:1; độ nét: ${b.sharpness ?? 'n/a'} sang ${a.sharpness ?? 'n/a'}.`
+            ];
+            this.state.conversationHistory.push({ role: 'user', text: userText || 'Tối ưu ảnh' });
+            this.state.conversationHistory.push({ role: 'model', text: summaryLines.join('\n') });
+            await UIController.streamLines(summaryLines);
+            this._persistCurrentSession();
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('[Local Optimize] Fallback to Canvas:', e.message);
+      }
+    }
+
     try {
       optResult = await window.ImageFeatureExtractor.simulateOptimization(img, { mode });
     } catch (err) {

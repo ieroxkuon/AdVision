@@ -63,7 +63,9 @@ const AdvConfig = {
   _publicLocalModelUrl: '',
 
   getLocalModelUrl() {
-    return ((this.isAdminUser() && localStorage.getItem(this.STORAGE_KEYS.LOCAL_MODEL_URL)) || this._publicLocalModelUrl || '').trim().replace(/\/+$/, '');
+    const isLocalHost = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname);
+    const saved = localStorage.getItem(this.STORAGE_KEYS.LOCAL_MODEL_URL);
+    return (((this.isAdminUser() || isLocalHost) && saved) || this._publicLocalModelUrl || (isLocalHost ? 'http://localhost:8000' : '')).trim().replace(/\/+$/, '');
   },
 
   isLocalModelEnabled() {

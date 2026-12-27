@@ -1017,10 +1017,6 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
   // RUBRIC CHẤM ĐIỂM ĐỊNH LƯỢNG 6 TIÊU CHÍ (COMPOUND AI SYSTEM)
   // ===========================================================================
   async handleRubricScore({ alreadyShown = false, userText = '' } = {}) {
-    if (AdvConfig.isLocalModelEnabled()) {
-      await UIController.streamLines(['Mô hình hiện chỉ nhận diện thành phần ảnh nên chưa đủ căn cứ chấm điểm quảng cáo theo 6 tiêu chí.']);
-      return;
-    }
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
 
@@ -1854,7 +1850,11 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
 
     // BƯỚC 4: HỘI THOẠI ĐA LƯỢT (MULTI-TURN CHAT)
     if (text && AdvConfig.isLocalModelEnabled()) {
-      await UIController.streamLines(['Mô hình tự huấn luyện hiện chỉ phát hiện thành phần ảnh, chưa hỗ trợ hội thoại tự do. Bạn có thể gửi ảnh để xem kết quả phát hiện hoặc tắt chế độ này trong Cài đặt.']);
+      if (this._wantsRegionView(text) && this.state.activeImageData) {
+        await this.handleFollowUpTopic('regions', { alreadyShown: true, userText: text });
+        return;
+      }
+      await UIController.streamLines(['Mô hình tự huấn luyện hỗ trợ phát hiện thành phần, chấm điểm Rubric, khoanh vùng lỗi và tối ưu ảnh trực tiếp. Với hội thoại tự do, bạn tắt chế độ này trong Cài đặt để dùng Cloud VLM API.']);
       return;
     }
     if (text) {

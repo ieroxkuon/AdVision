@@ -502,6 +502,16 @@ const UIController = {
 
     // Region Board: chọn nhận xét (hoặc khung trên ảnh) → nổi bật vùng tương ứng
     document.addEventListener('click', (e) => {
+      const szBtn = e.target.closest('.safezone-toggle');
+      if (szBtn) {
+        const board = szBtn.closest('.region-board');
+        if (board) {
+          const active = board.classList.toggle('show-safezone');
+          szBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+          szBtn.textContent = active ? 'Ẩn vùng 9:16' : 'Vùng an toàn 9:16';
+        }
+        return;
+      }
       const trigger = e.target.closest('.region-item:not(:disabled), .region-box');
       if (!trigger) return;
       const board = trigger.closest('.region-board');

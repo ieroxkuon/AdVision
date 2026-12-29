@@ -182,10 +182,30 @@ const ComparisonContext = {
           style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%"><i>${numByRegion.get(r)}</i></button>`;
       }).join('');
 
+      const overlapCount = located.filter(r => {
+        const [x, y, w, h] = r.box;
+        const x2 = x + w, y2 = y + h;
+        const hitTop = y < 0.12;
+        const hitBottom = y2 > 0.78;
+        const hitRight = x2 > 0.84 && y2 > 0.12 && y < 0.78;
+        return hitTop || hitBottom || hitRight;
+      }).length;
+      const safeHint = overlapCount > 0
+        ? `<span class="safezone-badge" title="Số vùng nội dung chạm khu vực giao diện TikTok/Reels che phủ">${overlapCount} chạm vùng che</span>`
+        : '';
+
       boards.push(`<div class="region-board my-3 p-3 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder max-w-lg bg-white/60 dark:bg-[#20201D]/60">
-        <div class="text-xs font-semibold text-claudeText dark:text-claudeDarkText mb-2">${imgLabel} · ${located.length} vùng cần chú ý</div>
-        <div class="relative">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div class="text-xs font-semibold text-claudeText dark:text-claudeDarkText">${imgLabel} · ${located.length} vùng cần chú ý ${safeHint}</div>
+          <button type="button" class="safezone-toggle" aria-pressed="false" aria-label="Bật hoặc tắt lớp phủ vùng an toàn TikTok và Reels 9:16">Vùng an toàn 9:16</button>
+        </div>
+        <div class="relative overflow-hidden rounded-lg">
           <img class="block w-full rounded-lg" alt="Ảnh cần cải thiện" src="data:${img.mimeType};base64,${img.base64}">
+          <div class="safezone-overlay" aria-hidden="true">
+            <div class="sz-zone sz-top"><span>Trên 12%</span></div>
+            <div class="sz-zone sz-right"><span>Phải 16%</span></div>
+            <div class="sz-zone sz-bottom"><span>Dưới 22% (caption / CTA)</span></div>
+          </div>
           ${boxHtml}
         </div>
         <ul class="mt-2.5 space-y-1.5">${itemsHtml}</ul>

@@ -86,3 +86,13 @@ test('yêu cầu chỉnh ảnh giữ nguyên chi tiết và dùng gợi ý có s
   assert.match(prompt, /Giữ nguyên sản phẩm, logo/);
   assert.match(prompt, /1:1/);
 });
+
+test('bảng vùng lỗi hiển thị nút bật vùng an toàn 9:16 và đếm vùng chạm khu vực bị che', () => {
+  const html = context.renderRegions(
+    [{ index: 0, located: true, type: 'cta', box: [0.2, 0.82, 0.4, 0.1], issue: 'CTA thấp', fix: 'Đưa CTA lên trên' }],
+    [{ mimeType: 'image/png', base64: 'YQ==' }]
+  );
+  assert.match(html, /safezone-toggle/);
+  assert.match(html, /safezone-overlay/);
+  assert.match(html, /1 chạm vùng che/);
+});

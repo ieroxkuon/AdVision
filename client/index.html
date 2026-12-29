@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <base href="/">
   <title>AdVision AI — Thẩm định & Tối ưu hình ảnh quảng cáo</title>
-  <meta name="description" content="AdVision AI là trợ lý thẩm định và tối ưu hình ảnh quảng cáo: phát hiện bố cục (logo, chữ, CTA) bằng YOLOv8s, phân loại mật độ chữ bằng EfficientNet-B0, đọc nội dung tiếng Việt bằng OCR, chấm điểm Rubric 6 tiêu chí, khoanh vùng lỗi trực quan và tối ưu ảnh tự động.">
-  <meta name="keywords" content="AdVision AI, đánh giá hình ảnh quảng cáo, tối ưu banner, YOLOv8, EfficientNet, OCR tiếng Việt, AI Agent, đồ án tốt nghiệp HAU">
+  <meta name="description" content="AdVision AI là trợ lý thẩm định và tối ưu hình ảnh quảng cáo: phát hiện bố cục (logo, chữ, CTA) bằng YOLOv8s-Big, phân loại mật độ chữ bằng Ensemble EfficientNetV2-S + ConvNeXt-Tiny, đọc nội dung tiếng Việt bằng OCR, chấm điểm Rubric 6 tiêu chí, khoanh vùng lỗi trực quan và tối ưu ảnh tự động.">
+  <meta name="keywords" content="AdVision AI, đánh giá hình ảnh quảng cáo, tối ưu banner, YOLOv8, EfficientNetV2, ConvNeXt, OCR tiếng Việt, AI Agent, đồ án tốt nghiệp HAU">
   <meta name="author" content="Trần Thái Cương - Khoa CNTT, Trường ĐH Kiến trúc Hà Nội">
   <meta name="theme-color" content="#DA7756">
   <link rel="canonical" href="https://ad-vision-pi.vercel.app/">
@@ -15,7 +15,7 @@
   <meta property="og:locale" content="vi_VN">
   <meta property="og:url" content="https://ad-vision-pi.vercel.app/">
   <meta property="og:title" content="AdVision AI — Trợ lý thẩm định & tối ưu hình ảnh quảng cáo">
-  <meta property="og:description" content="Phân tích bố cục quảng cáo tự động, chấm điểm Rubric 6 tiêu chí, khoanh vùng lỗi trực quan, so sánh A/B và tối ưu ảnh chuẩn Meta/TikTok Ads. Kết hợp AI tự huấn luyện (YOLOv8s + EfficientNet-B0 + OCR) và Cloud VLM.">
+  <meta property="og:description" content="Phân tích bố cục quảng cáo tự động, chấm điểm Rubric 6 tiêu chí, khoanh vùng lỗi và vùng an toàn TikTok/Reels 9:16, so sánh A/B và tối ưu ảnh tự động. Kết hợp AI tự huấn luyện (YOLOv8s-Big + Ensemble CNN + OCR) và Cloud VLM.">
   <meta property="og:image" content="https://ad-vision-pi.vercel.app/images/advisor_hoang_an.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="AdVision AI — Thẩm định & Tối ưu hình ảnh quảng cáo">
@@ -339,6 +339,80 @@
     }
     .region-box.is-active i { background: #ef4444; }
 
+    /* TikTok / Reels 9:16 Safe-Zone overlay preview */
+    .safezone-toggle {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      border: 1px solid #d4d0c5;
+      background: #f5f3ec;
+      color: #1F1E1D;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .safezone-toggle:hover, .safezone-toggle:focus-visible {
+      border-color: #DA7756;
+      outline: none;
+    }
+    .safezone-toggle[aria-pressed="true"] {
+      background: #dc2626;
+      border-color: #dc2626;
+      color: #fff;
+    }
+    .dark .safezone-toggle {
+      background: #2C2B27;
+      border-color: #46443D;
+      color: #EDECE8;
+    }
+    .safezone-badge {
+      display: inline-block;
+      margin-left: 4px;
+      padding: 1px 6px;
+      border-radius: 9999px;
+      font-size: 10px;
+      font-weight: 600;
+      background: rgba(220, 38, 38, 0.12);
+      color: #b91c1c;
+    }
+    .dark .safezone-badge { background: rgba(248, 113, 113, 0.2); color: #fca5a5; }
+    .safezone-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+    }
+    .region-board.show-safezone .safezone-overlay { display: block; }
+    .sz-zone {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(220, 38, 38, 0.26),
+        rgba(220, 38, 38, 0.26) 6px,
+        rgba(220, 38, 38, 0.12) 6px,
+        rgba(220, 38, 38, 0.12) 12px
+      );
+      border: 1px dashed rgba(220, 38, 38, 0.85);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.75);
+      text-align: center;
+      padding: 2px;
+    }
+    .sz-top { top: 0; left: 0; right: 0; height: 12%; }
+    .sz-bottom { bottom: 0; left: 0; right: 0; height: 22%; }
+    .sz-right { top: 12%; bottom: 22%; right: 0; width: 16%; writing-mode: vertical-rl; }
+    @media (max-width: 640px) {
+      .region-board { max-width: 100%; padding: 8px; }
+      .safezone-toggle { min-height: 32px; padding: 5px 12px; }
+      .adv-score-label { width: 140px; }
+    }
+
     .region-item {
       display: flex;
       align-items: flex-start;
@@ -437,7 +511,7 @@
   <!-- ===================================================================
        NÚT HÌNH CON MẮT CỐ ĐỊNH Ở GÓC TRÁI (LOGO & TOGGLE SIDEBAR)
        =================================================================== -->
-  <button id="btn-eye-logo"
+  <button id="btn-eye-logo" aria-label="Ẩn hoặc hiện thanh bên"
     class="fixed top-3.5 left-4 z-40 w-9 h-9 rounded-xl bg-claudeCoral hover:bg-claudeCoralHover text-white shadow-md flex items-center justify-center transition-all cursor-pointer"
     title="Nhấn để ẩn / hiện thanh bên (Sidebar)">
     <i class="fa-solid fa-eye text-sm"></i>
@@ -668,13 +742,13 @@
           <form id="chat-form" class="relative flex items-center rounded-2xl bg-white dark:bg-[#20201D] border border-claudeBorder dark:border-claudeDarkBorder shadow-[0_4px_20px_-4px_rgba(0,0,0,0.04)] dark:shadow-[0_4px_20px_-4px_rgba(0,0,0,0.3)] p-1.5 transition-all focus-within:border-claudeCoral dark:focus-within:border-claudeCoral focus-within:ring-2 focus-within:ring-claudeCoral/10">
             <input type="file" id="file-input" accept="image/png, image/jpeg, image/jpg, image/webp" multiple class="hidden">
             
-            <button type="button" id="btn-attach-image" class="w-10 h-10 rounded-xl flex items-center justify-center text-claudeMuted hover:text-claudeText dark:hover:text-claudeDarkText hover:bg-claudeSidebar dark:hover:bg-[#252522] transition-colors" title="Đính kèm hình ảnh quảng cáo">
+            <button type="button" id="btn-attach-image" aria-label="Đính kèm hình ảnh quảng cáo" class="w-10 h-10 rounded-xl flex items-center justify-center text-claudeMuted hover:text-claudeText dark:hover:text-claudeDarkText hover:bg-claudeSidebar dark:hover:bg-[#252522] transition-colors" title="Đính kèm hình ảnh quảng cáo">
               <i class="fa-solid fa-paperclip text-sm"></i>
             </button>
 
             <input type="text" id="chat-input" placeholder="Nhắn tin hoặc đính kèm ảnh để thẩm định..." class="w-full text-[14px] bg-transparent px-3 py-2 text-claudeText dark:text-claudeDarkText placeholder-claudeMuted dark:placeholder-claudeDarkMuted focus:outline-none">
 
-            <button type="submit" id="btn-send-message" class="w-10 h-10 rounded-xl bg-claudeCoral hover:bg-claudeCoralHover text-white flex items-center justify-center transition-all shadow-sm shrink-0">
+            <button type="submit" id="btn-send-message" aria-label="Gửi tin nhắn" class="w-10 h-10 rounded-xl bg-claudeCoral hover:bg-claudeCoralHover text-white flex items-center justify-center transition-all shadow-sm shrink-0">
               <i class="fa-solid fa-arrow-up text-sm"></i>
             </button>
           </form>
@@ -710,7 +784,7 @@
             <p class="text-xs text-claudeMuted dark:text-claudeDarkMuted">Trích xuất từ 16 tài liệu nghiên cứu đồ họa & marketing, schema nhiều tầng</p>
           </div>
         </div>
-        <button id="btn-close-docs-modal" class="text-claudeMuted hover:text-claudeText dark:hover:text-claudeDarkText text-base p-1"><i class="fa-solid fa-xmark"></i></button>
+        <button id="btn-close-docs-modal" aria-label="Đóng cửa sổ tài liệu" class="text-claudeMuted hover:text-claudeText dark:hover:text-claudeDarkText text-base p-1"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
       <div id="docs-rules-list" class="overflow-y-auto chat-scroll flex-1 pr-1 space-y-2.5 text-xs"></div>
@@ -731,7 +805,7 @@
         <h3 class="text-sm font-bold text-claudeText dark:text-claudeDarkText flex items-center gap-2">
           <i class="fa-solid fa-key text-claudeCoral"></i> Cấu hình kết nối API
         </h3>
-        <button id="btn-close-modal" class="text-claudeMuted hover:text-claudeText dark:hover:text-claudeDarkText text-base p-1"><i class="fa-solid fa-xmark"></i></button>
+        <button id="btn-close-modal" aria-label="Đóng hộp thoại" class="text-claudeMuted hover:text-claudeText dark:hover:text-claudeDarkText text-base p-1"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <p class="text-xs text-claudeMuted dark:text-claudeDarkMuted leading-relaxed">
         Nhập Google Gemini API Key hoặc OpenAI API Key để kết nối AI phân tích ảnh thực tế. Bạn có thể lấy mã Gemini miễn phí tại <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-claudeCoral font-semibold underline underline-offset-2">Google AI Studio</a>.

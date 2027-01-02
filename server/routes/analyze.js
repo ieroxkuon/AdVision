@@ -1,18 +1,4 @@
-/**
- * =============================================================================
- * ANALYZE SERVICE — /api/analyze
- * =============================================================================
- * Chịu trách nhiệm DUY NHẤT: nhận ảnh + prompt từ client, gọi AI API
- * (Gemini hoặc GPT), và trả về kết quả phân tích.
- *
- * Nguyên lý SOA áp dụng:
- * - Abstraction: Client không cần biết AI nào đang chạy ở backend.
- * - Interoperability: Dễ dàng thêm model mới (Claude, Llama...) mà
- *   không ảnh hưởng tới frontend.
- * - Statelessness: Mỗi request mang đủ dữ liệu (ảnh + key + prompt),
- *   server không giữ state giữa các lần gọi.
- */
-
+// Route /api/analyze va /api/analyze/chat: goi Gemini hoac OpenAI Vision
 const express = require('express');
 const router  = express.Router();
 
@@ -55,10 +41,8 @@ async function executeWithRetry(fn, maxRetries = 2, baseDelayMs = 600) {
   }
 }
 
-// ===========================================================================
 // POST /api/analyze — Phân tích ảnh với Gemini hoặc OpenAI
 // Body: { image: "base64...", mimeType, systemPrompt, model, apiKey }
-// ===========================================================================
 router.post('/', async (req, res) => {
   const { image, images, mimeType, systemPrompt, userText, model, apiKey } = req.body;
   const effectiveKey = (apiKey && String(apiKey).trim()) || process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY || '';
@@ -93,10 +77,8 @@ router.post('/', async (req, res) => {
   }
 });
 
-// ===========================================================================
 // POST /api/analyze/chat — Hội thoại tiếp nối (không gửi lại ảnh)
 // Body: { newText, systemPrompt, conversationHistory, activeImageData, apiKey }
-// ===========================================================================
 router.post('/chat', async (req, res) => {
   const { newText, systemPrompt, conversationHistory, activeImageData, apiKey } = req.body;
   const safeHistory = Array.isArray(conversationHistory) ? conversationHistory : [];
@@ -122,9 +104,7 @@ router.post('/chat', async (req, res) => {
   }
 });
 
-// ===========================================================================
 // HELPERS — Gọi Gemini Vision API
-// ===========================================================================
 async function callGemini({ image, images, mimeType, systemPrompt, userText, model, apiKey }) {
   const models = model
     ? [model, ...GEMINI_FALLBACK_MODELS.filter(m => m !== model)]
@@ -175,9 +155,7 @@ async function callGemini({ image, images, mimeType, systemPrompt, userText, mod
   throw firstErr || lastErr || new Error('Tất cả model Gemini đều không phản hồi.');
 }
 
-// ===========================================================================
 // HELPERS — Gọi Gemini Chat (multi-turn)
-// ===========================================================================
 async function callGeminiChat({ newText, systemPrompt, conversationHistory, activeImageData, apiKey }) {
   const contents = [];
 
@@ -241,9 +219,7 @@ async function callGeminiChat({ newText, systemPrompt, conversationHistory, acti
   throw firstErr || lastErr || new Error('Tất cả model Gemini Chat đều không phản hồi.');
 }
 
-// ===========================================================================
 // HELPERS — Gọi OpenAI Vision
-// ===========================================================================
 async function callOpenAI({ image, images, mimeType, systemPrompt, userText, model, apiKey }) {
   const imageParts = (Array.isArray(images) && images.length ? images : [{ base64: image, mimeType }])
     .flatMap((img, i) => [
@@ -281,9 +257,7 @@ async function callOpenAI({ image, images, mimeType, systemPrompt, userText, mod
   return json.choices?.[0]?.message?.content || '';
 }
 
-// ===========================================================================
 // HELPERS — Gọi OpenAI Chat (multi-turn)
-// ===========================================================================
 async function callOpenAIChat({ newText, systemPrompt, conversationHistory, activeImageData, apiKey }) {
   const messages = [{ role: 'system', content: systemPrompt }];
 

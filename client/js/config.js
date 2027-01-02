@@ -1,23 +1,11 @@
-/**
- * =============================================================================
- * ADVISION AI - CẤU HÌNH HỆ THỐNG & ĐẶC TẢ MÔ HÌNH VLM (SYSTEM CONFIGURATION)
- * =============================================================================
- * 1. CÔNG CỤ VLM (VISION-LANGUAGE MODEL):
- *    - Mô hình chính: Google Gemini 2.5 Flash (API Multimodal thế hệ mới nhất).
- *    - Công nghệ thị giác: Vision Encoder tích hợp sẵn dựa trên kiến trúc Vision Transformer (ViT).
- *    - Mô hình dự phòng: OpenAI GPT-4o-mini Vision.
- * 2. ĐỊNH HƯỚNG CHỦ ĐỀ CHUYÊN SÂU:
- *    - Trọng tâm: Thẩm định & tối ưu hình ảnh quảng cáo F&B và Thương mại điện tử.
- */
-
+// Cấu hình chung cho giao diện web AdVision AI (chế độ Cloud API và Local AI)
 const AdvConfig = {
-  // THÔNG TIN KIẾN TRÚC MÔ HÌNH VLM (THEO YÊU CẦU ĐỒ ÁN TỐT NGHIỆP)
   VLM_SPECIFICATION: {
-    ENGINE_TYPE: "Vision-Language Model (VLM) Multimodal",
+    ENGINE_TYPE: "Vision-Language Model",
     PRIMARY_MODEL: "gemini-3.5-flash-lite",
-    VISION_ENCODER_TECH: "Vision Transformer (ViT) kết hợp Multimodal Joint Embedding",
+    VISION_ENCODER_TECH: "Vision Transformer (ViT)",
     SECONDARY_MODEL: "gpt-4o-mini",
-    FOCUS_DOMAIN: "Hình ảnh quảng cáo thương mại (F&B, E-commerce, Retail)"
+    FOCUS_DOMAIN: "Hình ảnh quảng cáo thương mại (F&B, bán lẻ, TMĐT)"
   },
 
   // Danh sách các model Gemini thử tuần tự (nhanh/ổn định nhất đặt đầu)

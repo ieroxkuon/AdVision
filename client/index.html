@@ -38,7 +38,7 @@
             cardDark: '#20201D',
             borderDark: '#2C2B27',
 
-            // Palette ấm áp thanh lịch đặc trưng của Claude.ai
+            // Bảng màu sáng mặc định
             claudeBg: '#FAF9F5',
             claudeSidebar: '#F3F1EA',
             claudeBorder: '#E5E2D9',
@@ -47,7 +47,7 @@
             claudeCoral: '#DA7756',
             claudeCoralHover: '#C86544',
             
-            // Dark Mode Claude.ai
+            // Bảng màu chế độ tối
             claudeDarkBg: '#181816',
             claudeDarkSidebar: '#131311',
             claudeDarkBorder: '#2C2B27',
@@ -98,9 +98,7 @@
       line-height: 1.7;
     }
 
-    /* =====================================================================
-       SIDEBAR ANIMATION (CLAUDE.AI STYLE)
-       ===================================================================== */
+       Chuyển động thanh bên
     #sidebar {
       width: 270px;
       min-width: 270px;
@@ -116,10 +114,8 @@
       border-right-width: 0;
     }
 
-    /* =====================================================================
-       MOBILE SIDEBAR — overlay slide-in/out (kiểu ChatGPT mobile)
+       Thanh bên di động (overlay slide-in/out)
        Che đè lên chat thay vì đẩy layout; có backdrop mờ phía sau.
-       ===================================================================== */
     #sidebar-backdrop {
       display: none;
     }
@@ -167,9 +163,7 @@
       transform: scale(1.05);
     }
 
-    /* =====================================================================
        ADVISION RUBRIC SCORE CARD & A/B TESTING & PRINT STYLES
-       ===================================================================== */
     .adv-score-card {
       background: rgba(255, 255, 255, 0.7);
       border: 1px solid #E5E2D9;
@@ -299,9 +293,7 @@
       color: #fbbf24;
     }
 
-    /* =====================================================================
        REGION BOARD — Khoanh vùng lỗi trên ảnh (Tuần 9-11)
-       ===================================================================== */
     .region-board .relative { position: relative; }
     .region-box {
       position: absolute;
@@ -508,26 +500,20 @@
 </head>
 <body class="h-full flex bg-claudeBg text-claudeText dark:bg-claudeDarkBg dark:text-claudeDarkText antialiased selection:bg-claudeCoral selection:text-white">
 
-  <!-- ===================================================================
        NÚT HÌNH CON MẮT CỐ ĐỊNH Ở GÓC TRÁI (LOGO & TOGGLE SIDEBAR)
-       =================================================================== -->
   <button id="btn-eye-logo" aria-label="Ẩn hoặc hiện thanh bên"
     class="fixed top-3.5 left-4 z-40 w-9 h-9 rounded-xl bg-claudeCoral hover:bg-claudeCoralHover text-white shadow-md flex items-center justify-center transition-all cursor-pointer"
     title="Nhấn để ẩn / hiện thanh bên (Sidebar)">
     <i class="fa-solid fa-eye text-sm"></i>
   </button>
 
-  <!-- ===================================================================
        LAYOUT WRAPPER: Sidebar + Main
-       =================================================================== -->
   <div class="flex flex-1 w-full h-full overflow-hidden">
 
     <!-- BACKDROP mobile: chạm ra ngoài để đóng sidebar overlay -->
     <div id="sidebar-backdrop"></div>
 
-    <!-- =================================================================
-         SIDEBAR (CLAUDE.AI STYLE)
-         ================================================================= -->
+         Thanh bên
     <aside id="sidebar"
       class="h-full flex flex-col bg-claudeSidebar dark:bg-claudeDarkSidebar border-r border-claudeBorder dark:border-claudeDarkBorder shrink-0 overflow-hidden relative z-30">
 
@@ -561,9 +547,7 @@
       <!-- Spacer khi chưa đăng nhập -->
       <div class="flex-1"></div>
 
-      <!-- ===============================================================
            USER FOOTER (GUEST / USER POPUP TRIGGER)
-           =============================================================== -->
       <div class="shrink-0 border-t border-claudeBorder dark:border-claudeDarkBorder p-3 relative">
         
         <!-- Nút trigger mở User Popover -->
@@ -580,13 +564,11 @@
           <i class="fa-solid fa-ellipsis text-xs text-claudeMuted dark:text-claudeDarkMuted"></i>
         </div>
 
-        <!-- =============================================================
              USER POPOVER MENU (CLAUDE STYLE)
-             ============================================================= -->
         <div id="user-popover-menu"
           class="hidden absolute bottom-16 left-3 right-3 bg-white dark:bg-[#20201D] border border-claudeBorder dark:border-claudeDarkBorder rounded-2xl p-3 shadow-xl space-y-3 z-50">
 
-          <!-- NÚT NÂNG CẤP GÓI (giống ChatGPT — chưa kích hoạt) -->
+          <!-- Nút nâng cấp gói (chưa kích hoạt) -->
           <button id="btn-upgrade-plan" type="button"
             class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-gradient-to-r from-[#DA7756] to-[#b85f43] hover:from-[#c96648] hover:to-[#a94f38] text-white text-xs font-bold transition-all"
             title="Tính năng nâng cấp gói sẽ sớm ra mắt">
@@ -617,12 +599,12 @@
           </div>
 
           <div class="border-t border-claudeBorder dark:border-claudeDarkBorder pt-1">
-            <!-- Nút cấu hình API Key trong Menu Cài đặt người dùng (chuẩn Claude / ChatGPT) -->
+            <!-- Nút mở cài đặt chế độ AI & kết nối -->
             <button id="btn-api-key-modal"
               class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-claudeSidebar dark:hover:bg-[#252522] text-xs font-medium text-claudeText dark:text-claudeDarkText transition-all cursor-pointer">
               <span class="flex items-center gap-2">
                 <i class="fa-solid fa-sliders text-claudeMuted text-xs"></i>
-                <span>Cài đặt API Key</span>
+                <span>Chế độ AI & kết nối</span>
               </span>
               <span id="api-status-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
             </button>
@@ -653,9 +635,7 @@
 
     </aside>
 
-    <!-- =================================================================
          MAIN CONTENT AREA (HEADER + CHAT WINDOW)
-         ================================================================= -->
     <div class="flex flex-col flex-1 overflow-hidden min-h-0">
 
       <!-- HEADER NAVBAR -->
@@ -675,8 +655,15 @@
           </div>
         </div>
         
-        <!-- Cụm nút bên phải header: Nâng cấp (chưa kích hoạt) + Nguồn nghiên cứu -->
+        <!-- Cụm nút bên phải header: Trạng thái chế độ AI + Nguồn nghiên cứu -->
         <div class="flex items-center gap-1.5">
+        <button id="btn-engine-pill" type="button"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border border-claudeBorder dark:border-claudeDarkBorder bg-white/80 dark:bg-[#20201D] text-claudeText dark:text-claudeDarkText hover:border-claudeCoral transition-colors"
+          title="Nhấn để chuyển giữa mô hình tự huấn luyện và API đám mây"
+          aria-label="Chuyển đổi chế độ phân tích Local AI hoặc Cloud API">
+          <span id="engine-pill-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="engine-pill-label">Cloud API</span>
+        </button>
         <button id="btn-upgrade-header" type="button"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-[#DA7756] to-[#b85f43] hover:from-[#c96648] hover:to-[#a94f38] transition-all"
           title="Tính năng nâng cấp gói sẽ sớm ra mắt">
@@ -798,34 +785,53 @@
     </div>
   </div>
 
-  <!-- API KEY MODAL -->
-  <div id="api-modal" class="hidden fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center p-4">
+  <!-- CHẾ ĐỘ PHÂN TÍCH & KẾT NỐI MODAL -->
+  <div id="api-modal" class="hidden fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="api-modal-title">
     <div class="bg-white dark:bg-[#20201D] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-claudeBorder dark:border-claudeDarkBorder">
       <div class="flex items-center justify-between border-b border-claudeBorder dark:border-claudeDarkBorder pb-3">
-        <h3 class="text-sm font-bold text-claudeText dark:text-claudeDarkText flex items-center gap-2">
-          <i class="fa-solid fa-key text-claudeCoral"></i> Cấu hình kết nối API
+        <h3 id="api-modal-title" class="text-sm font-bold text-claudeText dark:text-claudeDarkText flex items-center gap-2">
+          <i class="fa-solid fa-sliders text-claudeCoral"></i> Chế độ phân tích & kết nối
         </h3>
         <button id="btn-close-modal" aria-label="Đóng hộp thoại" class="text-claudeMuted hover:text-claudeText dark:hover:text-claudeDarkText text-base p-1"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <p class="text-xs text-claudeMuted dark:text-claudeDarkMuted leading-relaxed">
-        Nhập Google Gemini API Key hoặc OpenAI API Key để kết nối AI phân tích ảnh thực tế. Bạn có thể lấy mã Gemini miễn phí tại <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-claudeCoral font-semibold underline underline-offset-2">Google AI Studio</a>.
-      </p>
-      <div>
-        <label for="input-api-key" class="block text-xs font-semibold text-claudeText dark:text-claudeDarkText mb-1.5">Mã API Key</label>
-        <input type="password" id="input-api-key" placeholder="AIzaSy... hoặc sk-..." class="w-full text-xs font-mono px-3.5 py-2.5 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder bg-claudeSidebar dark:bg-claudeDarkSidebar text-claudeText dark:text-claudeDarkText outline-none focus:border-claudeCoral focus:ring-2 focus:ring-claudeCoral/10">
-      </div>
-      <div class="pt-2 border-t border-claudeBorder dark:border-claudeDarkBorder space-y-2">
-        <label class="flex items-center gap-2 text-xs font-semibold text-claudeText dark:text-claudeDarkText cursor-pointer">
-          <input type="checkbox" id="chk-use-local-model" class="rounded border-claudeBorder text-claudeCoral focus:ring-claudeCoral">
-          <span>Bật mô hình tự huấn luyện (Local YOLOv8n)</span>
+
+      <div class="space-y-2.5">
+        <label class="block p-3 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder cursor-pointer hover:border-claudeCoral transition-colors has-[:checked]:border-claudeCoral has-[:checked]:bg-claudeCoral/5">
+          <div class="flex items-start gap-2.5">
+            <input type="radio" name="ai-mode" id="radio-mode-local" value="local" class="mt-0.5 text-claudeCoral focus:ring-claudeCoral">
+            <div class="space-y-1 flex-1">
+              <div class="text-xs font-bold text-claudeText dark:text-claudeDarkText">Chế độ 1: Mô hình tự huấn luyện (Local)</div>
+              <p class="text-[11px] text-claudeMuted dark:text-claudeDarkMuted leading-snug">
+                Chạy YOLOv8s-Big + Ensemble (EfficientNetV2-S, ConvNeXt-Tiny) + EasyOCR trực tiếp trên máy cá nhân để bắt bố cục, đọc chữ tiếng Việt, chấm Rubric 6 tiêu chí và tối ưu ảnh.
+              </p>
+              <p id="local-model-status" role="status" class="text-[11px] font-medium text-claudeMuted dark:text-claudeDarkMuted"></p>
+            </div>
+          </div>
+          <div id="local-model-advanced" class="hidden mt-2.5 pt-2 border-t border-claudeBorder/70 dark:border-claudeDarkBorder space-y-1">
+            <label for="input-local-model-url" class="block text-[11px] font-semibold text-claudeText dark:text-claudeDarkText">Địa chỉ máy chủ Local / Tunnel</label>
+            <input type="text" id="input-local-model-url" placeholder="http://localhost:8000 hoặc https://...trycloudflare.com" class="w-full text-xs font-mono px-3 py-2 rounded-lg border border-claudeBorder dark:border-claudeDarkBorder bg-claudeSidebar dark:bg-claudeDarkSidebar text-claudeText dark:text-claudeDarkText outline-none focus:border-claudeCoral">
+          </div>
         </label>
-        <div id="local-model-advanced" class="hidden space-y-2"><label for="input-local-model-url" class="text-xs font-semibold">Địa chỉ mô hình (quản trị)</label>
-        <input type="text" id="input-local-model-url" placeholder="http://localhost:8000 hoặc https://...trycloudflare.com" class="w-full text-xs font-mono px-3.5 py-2 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder bg-claudeSidebar dark:bg-claudeDarkSidebar text-claudeText dark:text-claudeDarkText outline-none focus:border-claudeCoral">
-        </div>
-        <p class="text-[11px] text-claudeMuted dark:text-claudeDarkMuted">Chế độ thử nghiệm nhận diện vùng chữ, logo và khung nền. Cần có máy chạy mô hình đang kết nối. Hội thoại và đánh giá ngữ nghĩa có thể không khả dụng.</p>
-        <p id="local-model-status" role="status" class="text-[11px] text-claudeMuted dark:text-claudeDarkMuted"></p>
+
+        <label class="block p-3 rounded-xl border border-claudeBorder dark:border-claudeDarkBorder cursor-pointer hover:border-claudeCoral transition-colors has-[:checked]:border-claudeCoral has-[:checked]:bg-claudeCoral/5">
+          <div class="flex items-start gap-2.5">
+            <input type="radio" name="ai-mode" id="radio-mode-cloud" value="cloud" class="mt-0.5 text-claudeCoral focus:ring-claudeCoral" checked>
+            <div class="space-y-1 flex-1">
+              <div class="text-xs font-bold text-claudeText dark:text-claudeDarkText">Chế độ 2: API đám mây (Gemini / OpenAI)</div>
+              <p class="text-[11px] text-claudeMuted dark:text-claudeDarkMuted leading-snug">
+                Phân tích và hỏi đáp tự nhiên qua máy chủ web. Có thể để trống ô dưới nếu máy chủ đã cấu hình sẵn key, hoặc tự nhập key riêng (lấy tại <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="text-claudeCoral font-semibold underline underline-offset-2">Google AI Studio</a>).
+              </p>
+            </div>
+          </div>
+          <div class="mt-2.5 pt-2 border-t border-claudeBorder/70 dark:border-claudeDarkBorder space-y-1">
+            <label for="input-api-key" class="block text-[11px] font-semibold text-claudeText dark:text-claudeDarkText">API Key cá nhân (tùy chọn)</label>
+            <input type="password" id="input-api-key" placeholder="AIzaSy... hoặc sk-..." class="w-full text-xs font-mono px-3 py-2 rounded-lg border border-claudeBorder dark:border-claudeDarkBorder bg-claudeSidebar dark:bg-claudeDarkSidebar text-claudeText dark:text-claudeDarkText outline-none focus:border-claudeCoral focus:ring-2 focus:ring-claudeCoral/10">
+          </div>
+        </label>
+        <input type="checkbox" id="chk-use-local-model" class="hidden" aria-hidden="true">
       </div>
-      <div class="flex justify-end gap-2 pt-2">
+
+      <div class="flex justify-end gap-2 pt-1">
         <button id="btn-save-key" class="px-4 py-2 rounded-xl bg-claudeCoral hover:bg-claudeCoralHover text-white font-semibold text-xs shadow-sm transition-all">Lưu cài đặt</button>
       </div>
     </div>

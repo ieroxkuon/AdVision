@@ -1,17 +1,4 @@
-/**
- * =============================================================================
- * ADVISION API GATEWAY — server/gateway.js (SOA Architecture v2.0)
- * =============================================================================
- * Đóng vai trò là API GATEWAY trung tâm của hệ thống:
- *   - Định tuyến tập trung (Centralized Routing)
- *   - Phân giải static client assets từ thư mục ../client
- *   - Phục vụ file upload từ thư mục ../uploads
- *   - Gắn kết (Mount) các Service độc lập:
- *       ├─ Health Service  : GET  /api/health
- *       ├─ Upload Service  : POST /api/upload
- *       ├─ Analyze Service : POST /api/analyze & POST /api/analyze/chat
- * =============================================================================
- */
+// API Gateway (Express) — phục vụ static client và chuyển tiếp các route /api/*
 
 const express = require('express');
 const path    = require('path');
@@ -31,9 +18,7 @@ const UPLOAD_DIR = process.env.VERCEL
   : path.join(__dirname, '..', 'uploads');
 const DATA_DIR   = path.join(__dirname, '..', 'data');
 
-// ---------------------------------------------------------------------------
 // MIDDLEWARE DÙNG CHUNG
-// ---------------------------------------------------------------------------
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -42,9 +27,7 @@ app.use(express.static(CLIENT_DIR));
 app.use('/uploads', express.static(UPLOAD_DIR));
 app.use('/data', express.static(DATA_DIR));
 
-// ---------------------------------------------------------------------------
 // MOUNT CÁC ROUTE SERVICES (SOA Micro-services)
-// ---------------------------------------------------------------------------
 const healthRoute  = require('./routes/health');   // Health Service
 const uploadRoute  = require('./routes/upload');   // Upload Service
 const analyzeRoute = require('./routes/analyze');  // AI Analysis Service
@@ -62,25 +45,16 @@ app.get(['/c/:sessionId', '/rules', '/settings/api', '/account', '/share', '/sha
   res.sendFile('index.html', { root: CLIENT_DIR });
 });
 
-// ---------------------------------------------------------------------------
 // GLOBAL ERROR HANDLER
-// ---------------------------------------------------------------------------
 app.use((err, req, res, next) => {
   console.error('[API Gateway Error]', err.message);
   res.status(500).json({ error: 'Lỗi API Gateway nội bộ', detail: err.message });
 });
 
-// ---------------------------------------------------------------------------
-// KHỞI ĐỘNG SERVER (Local development)
-// ---------------------------------------------------------------------------
+// Khởi động server khi chạy local
 if (process.env.NODE_ENV !== 'production' || !process.env.VERCEL) {
   app.listen(PORT, () => {
-    console.log(`[🚀] AdVision SOA Gateway đang chạy tại: http://localhost:${PORT}`);
-    console.log(`     ├─ Client UI: ${CLIENT_DIR}`);
-    console.log(`     ├─ Health   : GET  /api/health`);
-    console.log(`     ├─ Upload   : POST /api/upload`);
-    console.log(`     ├─ Analyze  : POST /api/analyze`);
-    console.log(`     └─ Chat     : POST /api/analyze/chat`);
+    console.log(`AdVision server running at http://localhost:${PORT}`);
   });
 }
 

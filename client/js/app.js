@@ -1,7 +1,5 @@
 /**
- * =============================================================================
  * ADVISION AI - BỘ ĐIỀU PHỐI TRUNG TÂM (MAIN CONTROLLER)
- * =============================================================================
  * Kết nối các mô-đun: AdvConfig, RulesService, PersonaPrompt, ApiService, UIController
  */
 
@@ -105,10 +103,23 @@ const AppController = {
     }
     const localUrlEl = document.getElementById('input-local-model-url');
     const localChkEl = document.getElementById('chk-use-local-model');
+    const radioLocal = document.getElementById('radio-mode-local');
+    const radioCloud = document.getElementById('radio-mode-cloud');
+    const useLocal = AdvConfig.isLocalModelEnabled();
     if (localUrlEl) localUrlEl.value = AdvConfig.getLocalModelUrl();
     const localAdvanced = document.getElementById('local-model-advanced');
-    if (localAdvanced) localAdvanced.classList.toggle('hidden', !AdvConfig.isAdminUser());
-    if (localChkEl) localChkEl.checked = localStorage.getItem(AdvConfig.STORAGE_KEYS.USE_LOCAL_MODEL) === '1';
+    const isLocalHost = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname);
+    if (localAdvanced) localAdvanced.classList.toggle('hidden', !(AdvConfig.isAdminUser() || isLocalHost));
+    if (localChkEl) localChkEl.checked = useLocal;
+    if (radioLocal) radioLocal.checked = useLocal;
+    if (radioCloud) radioCloud.checked = !useLocal;
+    const pillLabel = document.getElementById('engine-pill-label');
+    const pillDot = document.getElementById('engine-pill-dot');
+    if (pillLabel) pillLabel.textContent = useLocal ? 'Local AI' : 'Cloud API';
+    if (pillDot) {
+      pillDot.classList.toggle('bg-amber-500', useLocal);
+      pillDot.classList.toggle('bg-emerald-500', !useLocal);
+    }
     this._refreshLocalModelStatus();
     UIController.updateApiStatusIndicator(AdvConfig.hasAiAccess());
     UIController.updateUserBadge(this.state.userName, this.state.userIndustry, this.state.userPlatform);
@@ -216,7 +227,25 @@ const AppController = {
       btnClearAllAttachments.addEventListener('click', () => this.clearAllAttachments());
     }
 
-    // Sự kiện lưu API Key cá nhân (Validate định dạng & thông báo toast không chặn UI)
+    const enginePill = document.getElementById('btn-engine-pill');
+    if (enginePill && !enginePill.dataset.bound) {
+      enginePill.dataset.bound = '1';
+      enginePill.addEventListener('click', () => {
+        if (apiModal) apiModal.classList.remove('hidden');
+        this.updateSystemStatus();
+      });
+    }
+    document.querySelectorAll('input[name="ai-mode"]').forEach((r) => {
+      if (r.dataset.bound) return;
+      r.dataset.bound = '1';
+      r.addEventListener('change', () => {
+        const chk = document.getElementById('chk-use-local-model');
+        if (chk) chk.checked = r.value === 'local' && r.checked;
+        if (r.value === 'local' && r.checked) this._refreshLocalModelStatus();
+      });
+    });
+
+    // Lưu cài đặt chế độ (Local AI hoặc Cloud API)
     if (btnSaveKey && inputApiKey) {
       btnSaveKey.addEventListener('click', () => {
         const key = inputApiKey.value.trim();
@@ -231,20 +260,22 @@ const AppController = {
         }
         const localUrlEl = document.getElementById('input-local-model-url');
         const localChkEl = document.getElementById('chk-use-local-model');
-        if (localUrlEl && AdvConfig.isAdminUser()) {
+        const radioLocal = document.getElementById('radio-mode-local');
+        const isLocalHost = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname);
+        if (localUrlEl && (AdvConfig.isAdminUser() || isLocalHost)) {
           const u = localUrlEl.value.trim().replace(/\/+$/, '');
           if (u) localStorage.setItem(AdvConfig.STORAGE_KEYS.LOCAL_MODEL_URL, u);
           else localStorage.removeItem(AdvConfig.STORAGE_KEYS.LOCAL_MODEL_URL);
         }
-        if (localChkEl) {
-          localStorage.setItem(AdvConfig.STORAGE_KEYS.USE_LOCAL_MODEL, localChkEl.checked ? '1' : '0');
-        }
+        const nextLocal = radioLocal ? radioLocal.checked : !!(localChkEl && localChkEl.checked);
+        if (localChkEl) localChkEl.checked = nextLocal;
+        localStorage.setItem(AdvConfig.STORAGE_KEYS.USE_LOCAL_MODEL, nextLocal ? '1' : '0');
         if (apiModal) apiModal.classList.add('hidden');
         window.AppRouter.navigate('/', { replace: true });
         this.updateSystemStatus();
         const toast = document.createElement('div');
         toast.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#181816] text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg z-[9999] border border-[#2C2B27]';
-        toast.textContent = key ? '✅ Đã lưu API Key thành công!' : 'Đã xóa API Key.';
+        toast.textContent = nextLocal ? 'Đã chuyển sang chế độ Local AI.' : (key ? 'Đã lưu Cloud API Key.' : 'Đang dùng chế độ Cloud API.');
         document.body.appendChild(toast);
         setTimeout(() => toast.remove(), 2600);
       });
@@ -258,7 +289,7 @@ const AppController = {
       });
     }
 
-    // Tiện ích vi mô 1: Dán ảnh trực tiếp từ Clipboard (Ctrl + V) như Claude & ChatGPT
+    // Dán ảnh trực tiếp từ Clipboard (Ctrl + V)
     document.addEventListener('paste', (e) => {
       const items = e.clipboardData?.items;
       if (!items) return;
@@ -274,7 +305,7 @@ const AppController = {
       }
     });
 
-    // Tiện ích vi mô 2: Kéo - Thả hình ảnh trực tiếp vào giao diện (Drag & Drop)
+    // Kéo - thả hình ảnh trực tiếp vào giao diện
     window.addEventListener('dragover', (e) => e.preventDefault());
     window.addEventListener('drop', (e) => {
       e.preventDefault();
@@ -670,9 +701,7 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
     return 'Mô hình tự huấn luyện hiện chưa kết nối được. Hãy kiểm tra máy chạy mô hình và địa chỉ kết nối, hoặc tắt chế độ này trong Cài đặt để dùng chế độ thông thường.';
   },
 
-  // Gọi mô hình YOLOv8n tự huấn luyện (Local / Tunnel) như một nguồn đầu vào
-  // thay thế hoàn toàn Cloud VLM API khi người dùng bật trong Cài đặt.
-  // Trả về cùng cấu trúc chuỗi (nhận xét + REGION hoặc JSON Rubric) như VLM.
+  // Gọi máy chủ mô hình tự huấn luyện (Local FastAPI / Tunnel) khi bật Chế độ 1.
   async _callLocalTrainedModel(img, mode = 'overview', userText = '') {
     const baseUrl = AdvConfig.getLocalModelUrl();
     if (!baseUrl) throw new Error(this._localModelUnavailableMessage());
@@ -693,7 +722,7 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
     const data = await resp.json();
     const meta = data.meta || {};
     img.localModelResult = {
-      model: data.model || 'YOLOv8s-AdVision',
+      model: data.model || 'YOLOv8s-Big',
       latencyMs: data.latencyMs || 0,
       textPercent: meta.textPercent,
       logoCount: (meta.logoBoxes || []).length,
@@ -706,7 +735,7 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
         ...(img.features.telemetry.textDensity || {}),
         estimatedTextPercent: `${meta.textPercent}%`,
         passed: meta.textPercent <= 20,
-        source: data.model || 'YOLOv8s-AdVision'
+        source: data.model || 'YOLOv8s-Big'
       };
     }
     if (mode === 'regions') {
@@ -908,7 +937,7 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
     this._persistCurrentSession(topicLabels[topic] || topic);
   },
 
-  // Sinh gợi ý đối thoại tiếp theo tự nhiên (Chuẩn mực Claude.ai/ChatGPT - tối đa 2 gợi ý súc tích)
+  // Sinh tối đa 2 gợi ý câu hỏi tiếp theo
   getNextActionsForTopic(topic) {
     const map = {
       first_impression: [
@@ -1020,9 +1049,7 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
     this._persistCurrentSession();
   },
 
-  // ===========================================================================
   // RUBRIC CHẤM ĐIỂM ĐỊNH LƯỢNG 6 TIÊU CHÍ (COMPOUND AI SYSTEM)
-  // ===========================================================================
   async handleRubricScore({ alreadyShown = false, userText = '' } = {}) {
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
@@ -1133,9 +1160,7 @@ Hãy viết lại câu trả lời hoàn chỉnh cho người dùng:
     }
   },
 
-  // ===========================================================================
   // SO SÁNH ĐỐI ĐẦU A/B GIỮA CÁC ẢNH (A/B TESTING MODE)
-  // ===========================================================================
   async handleCompareAB({ alreadyShown = false, userText = '' } = {}) {
     if (UIController.isAiTyping) return;
     const apiKey = AdvConfig.getEffectiveApiKey();
@@ -1241,9 +1266,7 @@ ${ComparisonContext.regionInstruction()}`;
     this._persistCurrentSession();
   },
 
-  // ===========================================================================
   // TỔNG HỢP VÀ XUẤT BÁO CÁO THẨM ĐỊNH THỊ GIÁC QUA HỘI THOẠI
-  // ===========================================================================
   async handleConversationalReport({ imageOnly = false } = {}) {
     if (AdvConfig.isLocalModelEnabled()) {
       await UIController.streamLines(['Chế độ tự huấn luyện chưa hỗ trợ báo cáo đánh giá ngữ nghĩa. Bạn vẫn có thể xuất dữ liệu kiểm tra hiện có.']);
@@ -1330,9 +1353,7 @@ Văn phong rõ ràng, tự nhiên, tập trung vào giải pháp thực tế.`;
     this._persistCurrentSession('Xuất báo cáo thẩm định');
   },
 
-  // ===========================================================================
   // VÒNG LẶP TỐI ƯU HÓA ẢNH MÔ PHỎNG & ĐÁNH GIÁ LẠI (OPTIMIZATION LOOP - PHẦN 4)
-  // ===========================================================================
   async handleOptimizationLoop(userText = '') {
     if (UIController.isAiTyping) return;
     const img = this.state.activeImageData;
@@ -1460,9 +1481,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     }
   },
 
-  // ===========================================================================
   // XUẤT BÁO CÁO KIỂM ĐỊNH HTML ĐỘC LẬP (REPORT EXPORTER)
-  // ===========================================================================
   async downloadAuditReport() {
     if (!window.ReportExporter) {
       await UIController.streamLines(['Mô-đun ReportExporter chưa sẵn sàng. Bạn tải lại trang rồi thử lại nhé.']);
@@ -1503,9 +1522,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     setTimeout(() => toast.remove(), 2600);
   },
 
-  // ===========================================================================
   // XUẤT BÁO CÁO THẨM ĐỊNH (PDF EXPORT TRỰC TIẾP)
-  // ===========================================================================
   handleExportPdf() {
     const toast = document.createElement('div');
     toast.className = 'fixed top-6 left-1/2 -translate-x-1/2 bg-[#181816] text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl z-[9999] border border-[#2C2B27] flex items-center gap-2';
@@ -2004,9 +2021,9 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     }
   },
 
-  // Quy luật đặt tên thông minh cho đoạn chat (Phong cách ChatGPT / Claude.ai)
+  // Quy luật đặt tên tự động cho đoạn chat
   // Tên được sinh từ NỘI DUNG hội thoại (chủ thể ảnh AI đã phân tích), không lấy
-  // tên file ảnh; mẫu câu hỏi ngẫu nhiên theo chủ đề giống cách ChatGPT đặt tên.
+  // tên tệp ảnh hoặc mẫu câu hỏi theo chủ đề.
   generateSmartTitle(sessionData = {}) {
     const { activeImageData, conversationHistory, firstUserText, userIndustry } = sessionData;
 
@@ -2146,7 +2163,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     return s.length >= 2 ? s : '';
   },
 
-  // Bắt đầu một phiên trò chuyện mới (New Chat - phong cách Claude.ai / ChatGPT)
+  // Bắt đầu một phiên trò chuyện mới
   startNewChat(updateUrl = true) {
     UIController.cancelActiveStream?.();
     this.state.currentSessionId = 'sess-' + Date.now();
@@ -2214,7 +2231,7 @@ Hãy nhận xét ngắn gọn (3-4 câu) cho ${callName}: bản sau tối ưu đ
     this.state.conversationHistory = session.conversationHistory || [];
     this.state.conversationStage = session.stage || 'image_overview';
 
-    // Xóa sạch khung chat + skeleton loading kiểu ChatGPT trong lúc khôi phục
+    // Xóa khung chat và hiển thị skeleton khi khôi phục phiên
     UIController.elements.chatContainer.innerHTML = `
       <div class="flex gap-3.5 items-start animate-pulse">
         <div class="mt-1 w-8 h-8 rounded-full bg-[#E5E2D9] dark:bg-[#2C2B27] shrink-0"></div>
